@@ -7,6 +7,7 @@ import threading
 import time
 from pathlib import Path
 
+from alarm_clock import alarm_clock
 from camera_stream import BOUNDARY, camera
 from dht_sensor import dht
 from lullaby_player import lullaby
@@ -47,6 +48,11 @@ except Exception:
         cooler.set(False)
     except Exception:
         pass
+
+try:
+    alarm_clock.start_loop()
+except Exception:
+    pass
 
 MONITOR_ROOT = Path(__file__).resolve().parent.parent
 
@@ -216,6 +222,50 @@ def api_notifications():
     except OSError:
         return jsonify(saved=False, error="Нет доступа к папке уведомлений на устройстве"), 503
     return jsonify(saved=True, enabled=row["enabled"], notifications=row)
+
+
+@app.route("/api/alarm", methods=["GET", "POST"])
+def api_alarm():
+    if request.method == "GET":
+        try:
+            row = settings_store.load_alarm_clock() or {}
+        except OSError:
+            return jsonify(saved=False, error="Нет доступа к папке будильника на устройстве"), 503
+        return jsonify(saved=bool(row), alarm=row, **alarm_clock.status())
+
+    data = request.get_json(silent=True) or {}
+    action = str(data.get("action") or "set").strip().lower()
+
+    try:
+        if action in {"delete", "clear", "off"}:
+            status = alarm_clock.delete_alarm()
+            return jsonify(saved=True, action="delete", **status)
+
+        if action == "dismiss":
+            return jsonify(ok=True, action="dismiss", **alarm_clock.dismiss())
+
+        if action == "snooze":
+            minutes = int(data.get("minutes") or 5)
+            return jsonify(ok=True, action="snooze", **alarm_clock.snooze(minutes))
+
+        # set / update
+        if "hour" in data and "minute" in data:
+            hour = int(data.get("hour"))
+            minute = int(data.get("minute"))
+        else:
+            time_raw = str(data.get("time") or "").strip()
+            if ":" not in time_raw:
+                return jsonify(error="Укажите время будильника"), 400
+            hour_s, minute_s = time_raw.split(":", 1)
+            hour = int(hour_s)
+            minute = int(minute_s)
+        enabled = bool(data.get("enabled", True))
+        status = alarm_clock.set_alarm(hour, minute, enabled=enabled)
+        return jsonify(saved=True, action="set", **status)
+    except OSError:
+        return jsonify(saved=False, error="Нет доступа к папке будильника на устройстве"), 503
+    except (TypeError, ValueError) as error:
+        return jsonify(error=str(error) or "Некорректные данные будильника"), 400
 
 
 def _developer_enabled() -> bool:
@@ -718,6 +768,10 @@ def api_status():
     payload.update(mq135.status())
     payload.update(nightlight.status())
     payload.update(lullaby.status())
+    payload.update(alarm_clock.status())
+    # While alarm owns speakers, don't show lullaby as "playing".
+    if payload.get("alarm_ringing"):
+        payload["lullaby"] = False
     return jsonify(payload)
 
 

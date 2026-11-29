@@ -6,6 +6,7 @@ Screens:
   wifi  — until /tmp/babybox-oled-ready appears (boot / setup AP)
   time  — after home Wi-Fi connect
   music — lullaby playing
+  alarm — alarm clock ringing
   lamp  — night light ON for 3 seconds
 """
 
@@ -111,11 +112,14 @@ def _load_status() -> dict:
         return {
             "ready": READY_FLAG.exists(),
             "lullaby": False,
+            "alarm": False,
             "lamp_until": 0,
         }
 
 
 def _resolve_mode(status: dict, now: float) -> str:
+    if status.get("alarm"):
+        return "alarm"
     if float(status.get("lamp_until") or 0) > now:
         return "lamp"
     if status.get("lullaby"):
@@ -176,6 +180,25 @@ def _draw_lamp(draw) -> None:
     draw.line([(cx - 4, cy + 14), (cx + 4, cy + 14)], fill=255)
     draw.line([(cx - 4, cy + 18), (cx + 4, cy + 18)], fill=255)
     draw.ellipse([cx - 3, cy + 22, cx + 3, cy + 28], fill=255)
+
+
+def _draw_alarm(draw) -> None:
+    """Classic alarm clock face with twin bells."""
+    cx, cy = WIDTH // 2, HEIGHT // 2 + 4
+    # Twin bells
+    draw.ellipse([cx - 28, cy - 30, cx - 10, cy - 12], outline=255)
+    draw.ellipse([cx + 10, cy - 30, cx + 28, cy - 12], outline=255)
+    draw.line([(cx - 19, cy - 12), (cx - 10, cy - 4)], fill=255)
+    draw.line([(cx + 19, cy - 12), (cx + 10, cy - 4)], fill=255)
+    # Body
+    draw.ellipse([cx - 22, cy - 18, cx + 22, cy + 26], outline=255)
+    # Hands pointing ~10:10
+    draw.line([(cx, cy + 4), (cx - 8, cy - 8)], fill=255)
+    draw.line([(cx, cy + 4), (cx + 12, cy + 2)], fill=255)
+    draw.ellipse([cx - 2, cy + 2, cx + 2, cy + 6], fill=255)
+    # Feet
+    draw.line([(cx - 12, cy + 24), (cx - 18, cy + 30)], fill=255)
+    draw.line([(cx + 12, cy + 24), (cx + 18, cy + 30)], fill=255)
 
 
 def _draw_time(draw, font, text: str) -> None:
@@ -247,6 +270,8 @@ def main() -> int:
                     draw.rectangle((0, 0, WIDTH, HEIGHT), outline=0, fill=0)
                     if mode == "wifi":
                         _draw_wifi(draw)
+                    elif mode == "alarm":
+                        _draw_alarm(draw)
                     elif mode == "music":
                         _draw_music(draw)
                     elif mode == "lamp":

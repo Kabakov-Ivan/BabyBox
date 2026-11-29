@@ -18,6 +18,7 @@ PROFILE_DIR = SAVE_ROOT / "profile"
 THEME_DIR = SAVE_ROOT / "theme"
 NIGHTLIGHT_DIR = SAVE_ROOT / "nightlight"
 NOTIFICATIONS_DIR = SAVE_ROOT / "notifications"
+ALARM_CLOCK_DIR = SAVE_ROOT / "alarm_clock"
 DEVELOPER_DIR = SAVE_ROOT / "developer"
 COOLER_DIR = SAVE_ROOT / "cooler"
 SOUND_SAVE_DIR = SAVE_ROOT / "sounds"
@@ -114,6 +115,52 @@ def save_notifications(enabled: bool) -> dict[str, Any]:
         "enabled": bool(enabled),
     }
     _replace_latest(NOTIFICATIONS_DIR, "notifications.jsonl", row)
+    return row
+
+
+def load_alarm_clock() -> dict[str, Any] | None:
+    return _latest(ALARM_CLOCK_DIR / "alarm_clock.jsonl")
+
+
+def save_alarm_clock(
+    *,
+    enabled: bool,
+    hour: int,
+    minute: int,
+    last_fired_date: str | None = None,
+    keep_last_fired: bool = False,
+) -> dict[str, Any]:
+    hour_i = int(hour)
+    minute_i = int(minute)
+    if hour_i < 0 or hour_i > 23 or minute_i < 0 or minute_i > 59:
+        raise ValueError("Некорректное время будильника")
+    previous = load_alarm_clock() or {}
+    if keep_last_fired and last_fired_date is None:
+        fired = previous.get("last_fired_date")
+    else:
+        fired = last_fired_date
+    row = {
+        "ts": int(time.time()),
+        "enabled": bool(enabled),
+        "hour": hour_i,
+        "minute": minute_i,
+        "last_fired_date": fired,
+        "sound": "alarm-clock.mp3",
+    }
+    _replace_latest(ALARM_CLOCK_DIR, "alarm_clock.jsonl", row)
+    return row
+
+
+def clear_alarm_clock() -> dict[str, Any]:
+    row = {
+        "ts": int(time.time()),
+        "enabled": False,
+        "hour": None,
+        "minute": None,
+        "last_fired_date": None,
+        "sound": "alarm-clock.mp3",
+    }
+    _replace_latest(ALARM_CLOCK_DIR, "alarm_clock.jsonl", row)
     return row
 
 

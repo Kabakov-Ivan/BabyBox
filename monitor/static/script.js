@@ -1021,6 +1021,19 @@ function applyDevicePayload(payload) {
     const lullabyBtn = $('.control-tile[data-action="lullaby"]');
     if (lullabyBtn) setControlState(lullabyBtn, Boolean(payload.lullaby));
   }
+  if (
+    Object.hasOwn(payload, 'alarm_enabled')
+    || Object.hasOwn(payload, 'alarm_time')
+    || Object.hasOwn(payload, 'alarm_ringing')
+  ) {
+    applyAlarmClockState(payload);
+    if (payload.alarm_ringing) {
+      showAlarmRingModal(payload);
+    } else {
+      alarmRingUiHidden = false;
+      hideAlarmRingModal();
+    }
+  }
 
   const live = {};
   Object.keys(SENSOR_LIMITS).forEach(key => {
@@ -1207,13 +1220,107 @@ function setControlState(button, enabling) {
   const action = button.dataset.action;
   if (action === 'lullaby') state.textContent = enabling ? 'Играет' : 'Выключена';
   else if (action === 'light') state.textContent = enabling ? 'Включён' : 'Выключен';
+  else if (action === 'alarm') state.textContent = enabling ? (button.dataset.alarmTime || 'Включён') : 'Выключен';
   else state.textContent = enabling ? 'Включён' : 'Выключен';
+}
+
+function alarmEndpoint() {
+  return apiBase ? `${apiBase}/api/alarm` : '/api/alarm';
+}
+
+function formatAlarmClock(hour, minute) {
+  if (!Number.isFinite(Number(hour)) || !Number.isFinite(Number(minute))) return '';
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+}
+
+function applyAlarmClockState(payload = {}) {
+  const button = $('.control-tile[data-action="alarm"]');
+  if (!button) return;
+  const enabled = Boolean(payload.alarm_enabled);
+  const time = payload.alarm_time || formatAlarmClock(payload.alarm_hour, payload.alarm_minute);
+  button.dataset.alarmTime = time || '';
+  setControlState(button, enabled);
+  if (enabled && time) {
+    const state = button.querySelector('.control-state');
+    if (state) state.textContent = time;
+  }
+}
+
+async function loadAlarmClock() {
+  try {
+    const response = await fetch(alarmEndpoint(), { cache: 'no-store' });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Не удалось прочитать будильник');
+    applyAlarmClockState(data);
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+function openAlarmSetupDialog(data = {}) {
+  const dialog = $('#alarmSetupDialog');
+  const input = $('#alarmTimeInput');
+  const deleteBtn = $('#alarmDeleteBtn');
+  const hint = $('#alarmSetupHint');
+  if (!dialog || !input) return;
+  const enabled = Boolean(data.alarm_enabled);
+  const time = data.alarm_time || formatAlarmClock(data.alarm_hour, data.alarm_minute) || '07:30';
+  input.value = time;
+  if (deleteBtn) deleteBtn.hidden = !enabled;
+  if (hint) {
+    hint.textContent = enabled
+      ? `Сейчас заведён на ${time}. Можно изменить или удалить.`
+      : 'Выберите время сигнала на BabyBox.';
+  }
+  if (typeof dialog.showModal === 'function') dialog.showModal();
+  else dialog.setAttribute('open', '');
+}
+
+function closeAlarmSetupDialog() {
+  const dialog = $('#alarmSetupDialog');
+  if (!dialog) return;
+  if (typeof dialog.close === 'function') dialog.close();
+  else dialog.removeAttribute('open');
+}
+
+let alarmRingUiHidden = false;
+
+function showAlarmRingModal(payload = {}) {
+  const modal = $('#alarmRingModal');
+  if (!modal || alarmRingUiHidden) return;
+  const time = payload.alarm_time || formatAlarmClock(payload.alarm_hour, payload.alarm_minute) || '--:--';
+  const timeEl = $('#alarmRingTime');
+  if (timeEl) timeEl.textContent = time;
+  modal.hidden = false;
+}
+
+function hideAlarmRingModal({ remember = false } = {}) {
+  const modal = $('#alarmRingModal');
+  if (modal) modal.hidden = true;
+  if (remember) alarmRingUiHidden = true;
+}
+
+async function postAlarmAction(body) {
+  const response = await fetch(alarmEndpoint(), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+  applyAlarmClockState(data);
+  return data;
 }
 
 $$('.control-tile:not(:disabled)').forEach(button => {
   button.addEventListener('click', async () => {
     const action = button.dataset.action;
-    if (action === 'alarm') return;
+    if (action === 'alarm') {
+      const data = await loadAlarmClock();
+      openAlarmSetupDialog(data || {});
+      return;
+    }
     const enabling = button.getAttribute('aria-pressed') !== 'true';
 
     if (action === 'light') {
@@ -1571,6 +1678,63 @@ async function loadNotifications() {
 });
 
 loadNotifications();
+loadAlarmClock();
+
+$('#alarmSetupClose')?.addEventListener('click', () => closeAlarmSetupDialog());
+$('#alarmSetupDialog')?.addEventListener('cancel', event => {
+  event.preventDefault();
+  closeAlarmSetupDialog();
+});
+$('#alarmSaveBtn')?.addEventListener('click', async () => {
+  const input = $('#alarmTimeInput');
+  const value = (input?.value || '').trim();
+  if (!/^\d{2}:\d{2}$/.test(value)) {
+    showToast('Укажите время будильника.');
+    return;
+  }
+  const [hour, minute] = value.split(':').map(Number);
+  try {
+    await postAlarmAction({ action: 'set', hour, minute, enabled: true });
+    closeAlarmSetupDialog();
+    showToast(`Будильник на ${value}`);
+    addEvent('Будильник заведён', `Сигнал в ${value}`, 'green');
+  } catch (error) {
+    showToast(error.message || 'Не удалось сохранить будильник.');
+  }
+});
+$('#alarmDeleteBtn')?.addEventListener('click', async () => {
+  try {
+    await postAlarmAction({ action: 'delete' });
+    closeAlarmSetupDialog();
+    showToast('Будильник удалён');
+    addEvent('Будильник удалён', 'Сигнал отключён');
+  } catch (error) {
+    showToast(error.message || 'Не удалось удалить будильник.');
+  }
+});
+$('#alarmDismissBtn')?.addEventListener('click', async () => {
+  try {
+    await postAlarmAction({ action: 'dismiss' });
+    alarmRingUiHidden = false;
+    hideAlarmRingModal();
+    addEvent('Будильник отключён', 'Сигнал остановлен на BabyBox');
+  } catch (error) {
+    showToast(error.message || 'Не удалось отключить будильник.');
+  }
+});
+$('#alarmSnoozeBtn')?.addEventListener('click', async () => {
+  try {
+    await postAlarmAction({ action: 'snooze', minutes: 5 });
+    alarmRingUiHidden = false;
+    hideAlarmRingModal();
+    showToast('Отложено на 5 минут');
+    addEvent('Будильник отложен', 'Повтор через 5 минут', 'green');
+  } catch (error) {
+    showToast(error.message || 'Не удалось отложить будильник.');
+  }
+});
+$('#alarmRingClose')?.addEventListener('click', () => hideAlarmRingModal({ remember: true }));
+$('#alarmRingBackdrop')?.addEventListener('click', () => hideAlarmRingModal({ remember: true }));
 
 async function loadPinStatus() {
   try {

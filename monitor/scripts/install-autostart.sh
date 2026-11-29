@@ -45,6 +45,7 @@ install -d -o "$USER_NAME" -g "$USER_NAME" -m 755 "$SAVE_DIR/camera"
 install -d -o "$USER_NAME" -g "$USER_NAME" -m 755 "$SAVE_DIR/sensors"
 install -d -o "$USER_NAME" -g "$USER_NAME" -m 755 "$SAVE_DIR/nightlight"
 install -d -o "$USER_NAME" -g "$USER_NAME" -m 755 "$SAVE_DIR/notifications"
+install -d -o "$USER_NAME" -g "$USER_NAME" -m 755 "$SAVE_DIR/alarm_clock"
 
 install -m 755 "${ROOT}/scripts/babybox-boot-wifi" /usr/local/sbin/babybox-boot-wifi
 install -m 755 "${ROOT}/scripts/babybox-wifi" /usr/local/sbin/babybox-wifi

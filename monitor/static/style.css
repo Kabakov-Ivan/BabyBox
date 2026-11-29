@@ -801,13 +801,154 @@ h1, h2, h3, p { margin-top: 0; }
 }
 .control-lullaby[aria-pressed="true"] small { color: #b8c5ff; }
 
-.control-alarm.is-disabled,
 .control-tile:disabled {
   opacity: .48;
   cursor: not-allowed;
   transform: none;
 }
-.control-alarm .control-icon { color: #8b98ad; }
+.control-alarm .control-icon { color: #f0b35a; }
+.control-alarm[aria-pressed="true"] {
+  border-color: #c9923d;
+  background: linear-gradient(160deg, #4a3214 0%, #24180c 72%);
+  box-shadow: 0 0 0 1px rgb(240 179 90 / 18%), 0 12px 28px rgb(180 110 30 / 12%);
+}
+.control-alarm[aria-pressed="true"] .control-icon { color: #ffd089; }
+.control-alarm[aria-pressed="true"] small { color: #ffd7a8; }
+
+.alarm-setup-dialog {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  max-width: calc(100vw - 28px);
+}
+.alarm-setup-dialog::backdrop {
+  background: rgb(1 8 18 / 72%);
+  backdrop-filter: blur(4px);
+}
+.alarm-setup-card {
+  position: relative;
+  width: min(420px, calc(100vw - 28px));
+  padding: 26px 24px 22px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 24px 80px rgb(0 0 0 / 45%);
+}
+.alarm-setup-close,
+.alarm-ring-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+.alarm-setup-close:hover,
+.alarm-ring-close:hover { background: rgb(255 255 255 / 6%); color: var(--text); }
+.alarm-setup-icon,
+.alarm-ring-icon {
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 14px;
+  border-radius: 14px;
+  background: #3a2a12;
+  color: #ffd089;
+}
+.alarm-setup-icon svg,
+.alarm-ring-icon svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.alarm-setup-card h2,
+.alarm-ring-card h2 { margin: 0 0 6px; font-size: 22px; }
+.alarm-setup-card p,
+.alarm-ring-note { margin: 0 0 16px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.alarm-time-label {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 18px;
+  color: #aebbd0;
+  font-size: 12px;
+}
+.alarm-time-label input[type="time"] {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel-soft);
+  color: var(--text);
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.alarm-setup-actions,
+.alarm-ring-actions {
+  display: grid;
+  gap: 10px;
+}
+.button-danger {
+  border: 1px solid #c44a4a;
+  background: #8b1f1f;
+  color: #ffe8e8;
+}
+.button-danger:hover { background: #a32828; }
+
+.alarm-ring-modal {
+  position: fixed;
+  z-index: 120;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+.alarm-ring-modal[hidden] { display: none !important; }
+.alarm-ring-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgb(1 8 18 / 72%);
+  backdrop-filter: blur(5px);
+}
+.alarm-ring-card {
+  position: relative;
+  z-index: 1;
+  width: min(420px, calc(100vw - 28px));
+  padding: 28px 24px 22px;
+  border: 1px solid #c9923d;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #2a1c0c, #17110a);
+  color: var(--text);
+  box-shadow: 0 24px 80px rgb(0 0 0 / 5%);
+  animation: alarm-in .22s ease;
+}
+.alarm-ring-time {
+  margin: 0 0 10px;
+  font-size: 42px;
+  font-weight: 800;
+  letter-spacing: -.04em;
+  font-variant-numeric: tabular-nums;
+  color: #ffd089;
+}
+body[data-theme="light"] .alarm-setup-card,
+body[data-theme="light"] .alarm-ring-card {
+  background: #fff8ef;
+  color: #2a1c0c;
+}
+body[data-theme="light"] .alarm-ring-card { border-color: #e0a85a; }
+body[data-theme="light"] .alarm-time-label input[type="time"] {
+  background: #fff;
+  color: #1a1a1a;
+}
+body[data-theme="light"] .button-danger {
+  background: #d45454;
+  border-color: #c44a4a;
+  color: #fff;
+}
 
 @keyframes lullaby-pulse {
   0%, 100% { box-shadow: 0 0 0 0 transparent; }
