@@ -15,9 +15,11 @@ from media_store import media_store
 from mq135_sensor import mq135
 from cooler import cooler
 from nightlight import nightlight
+import sensor_override
 import settings_store
 import ssh_console
 from sensor_history import day_report
+from voice_note import voice_note
 
 
 def _oled_safe(fn_name: str, *args, **kwargs) -> None:
@@ -491,6 +493,7 @@ def _system_stats() -> dict:
         },
         "ssh": ssh_console.status(),
         **cooler.status(),
+        **sensor_override.status(),
     }
 
 
@@ -514,6 +517,8 @@ def api_developer():
         row = settings_store.save_developer(enabled)
     except OSError:
         return jsonify(saved=False, error="Нет доступа к папке разработчика на устройстве"), 503
+    if not enabled:
+        sensor_override.set_enabled(False)
     return jsonify(saved=True, enabled=row["enabled"], developer=row)
 
 
@@ -533,6 +538,17 @@ def api_developer_system():
     if not _developer_enabled():
         return jsonify(error="Режим разработчика выключен"), 403
     return jsonify(ok=True, **_system_stats())
+
+
+@app.route("/api/developer/sensors-exceed", methods=["GET", "POST"])
+def api_developer_sensors_exceed():
+    if not _developer_enabled():
+        return jsonify(ok=False, error="Режим разработчика выключен"), 403
+    if request.method == "GET":
+        return jsonify(ok=True, enabled=sensor_override.is_enabled(), **sensor_override.status())
+    data = request.get_json(silent=True) or {}
+    enabled = sensor_override.set_enabled(bool(data.get("enabled")))
+    return jsonify(ok=True, enabled=enabled, **sensor_override.status())
 
 
 @app.route("/api/developer/cooler", methods=["GET", "POST"])
@@ -592,6 +608,16 @@ def api_developer_ssh():
 
     if action == "disconnect":
         return jsonify(ok=True, **ssh_console.stop())
+
+    if action == "complete":
+        line = data.get("input", data.get("line", ""))
+        if not isinstance(line, str):
+            return jsonify(ok=False, error="Некорректная строка"), 400
+        try:
+            result = ssh_console.complete(line)
+        except RuntimeError as error:
+            return jsonify(ok=False, error=str(error)), 409
+        return jsonify(ok=True, **result)
 
     text = data.get("input", data.get("command", ""))
     if not isinstance(text, str) or text == "":
@@ -769,9 +795,12 @@ def api_status():
     payload.update(nightlight.status())
     payload.update(lullaby.status())
     payload.update(alarm_clock.status())
-    # While alarm owns speakers, don't show lullaby as "playing".
-    if payload.get("alarm_ringing"):
+    payload.update(voice_note.status())
+    # While alarm/voice owns speakers, don't show lullaby as "playing".
+    if payload.get("alarm_ringing") or payload.get("voice_playing"):
         payload["lullaby"] = False
+    # Developer test: force readings past alarm limits.
+    payload = sensor_override.apply(payload)
     return jsonify(payload)
 
 
@@ -818,6 +847,33 @@ def api_control():
 def api_reports_today():
     """Daily climate report: series + min/max/current for the Reports tab."""
     return jsonify(day_report())
+
+
+@app.route("/api/voice", methods=["POST"])
+def api_voice():
+    """Upload a parent voice note and play it on the Pi speakers."""
+    uploaded = request.files.get("file") or request.files.get("audio")
+    if uploaded is None:
+        return jsonify(error="Нет аудиофайла"), 400
+    data = uploaded.read()
+    if not data:
+        return jsonify(error="Пустой голосовой файл"), 400
+    if len(data) > 8 * 1024 * 1024:
+        return jsonify(error="Голосовое слишком большое (макс. 8 МБ)"), 400
+    filename = uploaded.filename or "voice.webm"
+    try:
+        path = voice_note.save_upload(data, filename)
+    except OSError:
+        return jsonify(error="Не удалось сохранить голосовое на BabyBox"), 503
+    ok = voice_note.play_file(path)
+    status = voice_note.status()
+    if not ok:
+        return jsonify(
+            error=status.get("voice_error") or "Не удалось воспроизвести голосовое",
+            **status,
+        ), 500
+    _oled_safe("set_voice", True)
+    return jsonify(ok=True, playing=True, **status)
 
 
 @app.route("/stream")

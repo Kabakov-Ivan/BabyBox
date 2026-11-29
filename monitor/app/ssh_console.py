@@ -6,6 +6,7 @@ import os
 import pty
 import re
 import select
+import shlex
 import signal
 import subprocess
 import threading
@@ -192,3 +193,102 @@ def write(data: str) -> dict[str, Any]:
     payload = data if data.endswith("\n") or data.endswith("\r") else data + "\n"
     os.write(fd, payload.encode("utf-8", errors="replace"))
     return status()
+
+
+def _shell_cwd() -> str:
+    with _lock:
+        proc = _proc
+    home = str(os.path.expanduser("~") or f"/home/{SSH_USER}")
+    if proc is None or proc.pid is None:
+        return home if os.path.isdir(home) else "/"
+    try:
+        path = os.readlink(f"/proc/{proc.pid}/cwd")
+        return path if os.path.isdir(path) else home
+    except OSError:
+        return home if os.path.isdir(home) else "/"
+
+
+def _common_prefix(items: list[str]) -> str:
+    if not items:
+        return ""
+    prefix = items[0]
+    for item in items[1:]:
+        while not item.startswith(prefix):
+            prefix = prefix[:-1]
+            if not prefix:
+                return ""
+    return prefix
+
+
+def complete(line: str) -> dict[str, Any]:
+    """Bash-like Tab completion for the current input line."""
+    if not isinstance(line, str):
+        line = ""
+    with _lock:
+        running = bool(_proc is not None and _proc.poll() is None and _alive)
+    if not running:
+        raise RuntimeError("SSH-сессия не подключена")
+
+    cwd = _shell_cwd()
+    if line.endswith(" ") or line == "":
+        prefix = ""
+        head = line
+    else:
+        parts = re.split(r"(\s+)", line)
+        prefix = parts[-1] if parts else ""
+        head = "".join(parts[:-1]) if len(parts) > 1 else ""
+
+    first_word = not head.strip()
+    quoted = shlex.quote(prefix)
+    script = f"""
+cd {shlex.quote(cwd)} >/dev/null 2>&1 || true
+if [ {1 if first_word else 0} -eq 1 ]; then
+  compgen -c -- {quoted}
+  compgen -a -- {quoted}
+  compgen -A function -- {quoted}
+fi
+compgen -o filenames -- {quoted}
+compgen -d -- {quoted}
+"""
+    try:
+        result = subprocess.run(
+            ["bash", "-lc", script],
+            capture_output=True,
+            text=True,
+            timeout=2.5,
+            check=False,
+        )
+    except (FileNotFoundError, subprocess.SubprocessError) as error:
+        raise RuntimeError(f"Автодополнение недоступно: {error}") from error
+
+    matches: list[str] = []
+    seen: set[str] = set()
+    for raw in (result.stdout or "").splitlines():
+        item = raw.strip()
+        if not item or item in seen:
+            continue
+        seen.add(item)
+        # Mark directories with trailing slash when they exist in cwd.
+        candidate = item
+        full = item if item.startswith("/") else os.path.join(cwd, item)
+        if os.path.isdir(full) and not candidate.endswith("/"):
+            candidate += "/"
+        matches.append(candidate)
+        if len(matches) >= 80:
+            break
+
+    completed = line
+    if len(matches) == 1:
+        completed = head + matches[0]
+    elif len(matches) > 1:
+        shared = _common_prefix(matches)
+        if shared and len(shared) > len(prefix):
+            completed = head + shared
+
+    return {
+        **status(),
+        "cwd": cwd,
+        "prefix": prefix,
+        "matches": matches,
+        "completed": completed,
+    }

@@ -601,6 +601,261 @@ $('#cameraVolume')?.addEventListener('input', event => {
   else if (videoStream.muted) setCameraMuted(false);
 });
 
+/* —— Голосовое сообщение родителю → динамики BabyBox —— */
+const voiceCompose = $('#voiceCompose');
+const voiceTimerEl = $('#voiceTimer');
+const voiceStatusEl = $('#voiceStatus');
+const voicePauseBtn = $('#voicePauseBtn');
+const voicePreviewBtn = $('#voicePreviewBtn');
+const voiceSendBtn = $('#voiceSendBtn');
+const voiceCancelBtn = $('#voiceCancelBtn');
+const voicePreviewAudio = $('#voicePreviewAudio');
+const talkBtn = $('#talkBtn');
+
+let voiceRecorder = null;
+let voiceStream = null;
+let voiceChunks = [];
+let voiceBlob = null;
+let voiceBlobUrl = null;
+let voiceMime = 'audio/webm';
+let voiceState = 'idle'; // idle | recording | paused | ready
+let voiceStartedAt = 0;
+let voiceElapsedMs = 0;
+let voiceTick = null;
+let voiceSending = false;
+
+function voiceEndpoint() {
+  return apiBase ? `${apiBase}/api/voice` : '/api/voice';
+}
+
+function formatVoiceTime(ms) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+function pickVoiceMime() {
+  const types = [
+    'audio/webm;codecs=opus',
+    'audio/webm',
+    'audio/ogg;codecs=opus',
+    'audio/mp4',
+  ];
+  if (!window.MediaRecorder) return '';
+  return types.find(type => MediaRecorder.isTypeSupported(type)) || '';
+}
+
+function setVoiceUi(state) {
+  voiceState = state;
+  if (!voiceCompose) return;
+  voiceCompose.hidden = state === 'idle';
+  voiceCompose.classList.toggle('is-paused', state === 'paused');
+  voiceCompose.classList.toggle('is-ready', state === 'ready');
+  talkBtn?.classList.toggle('is-active', state !== 'idle');
+  talkBtn?.setAttribute('aria-pressed', String(state !== 'idle'));
+  if (voicePauseBtn) {
+    voicePauseBtn.hidden = state === 'ready';
+    voicePauseBtn.textContent = state === 'paused' ? '▶' : '⏸';
+    voicePauseBtn.title = state === 'paused' ? 'Продолжить' : 'Пауза';
+  }
+  if (voicePreviewBtn) voicePreviewBtn.hidden = !(state === 'paused' || state === 'ready');
+  if (voiceSendBtn) voiceSendBtn.hidden = !(state === 'paused' || state === 'ready');
+  if (voiceStatusEl) {
+    voiceStatusEl.textContent = ({
+      recording: 'Запись…',
+      paused: 'Пауза · можно прослушать',
+      ready: 'Готово · отправьте на BabyBox',
+      idle: '',
+    })[state] || '';
+  }
+}
+
+function clearVoiceBlob() {
+  if (voiceBlobUrl) {
+    URL.revokeObjectURL(voiceBlobUrl);
+    voiceBlobUrl = null;
+  }
+  voiceBlob = null;
+  voiceChunks = [];
+  if (voicePreviewAudio) {
+    try { voicePreviewAudio.pause(); } catch { /* ignore */ }
+    voicePreviewAudio.removeAttribute('src');
+  }
+}
+
+function stopVoiceTicker() {
+  clearInterval(voiceTick);
+  voiceTick = null;
+}
+
+function startVoiceTicker() {
+  stopVoiceTicker();
+  voiceStartedAt = Date.now() - voiceElapsedMs;
+  voiceTick = setInterval(() => {
+    voiceElapsedMs = Date.now() - voiceStartedAt;
+    if (voiceTimerEl) voiceTimerEl.textContent = formatVoiceTime(voiceElapsedMs);
+  }, 200);
+}
+
+async function resetVoiceCompose() {
+  stopVoiceTicker();
+  if (voiceRecorder && voiceRecorder.state !== 'inactive') {
+    try { voiceRecorder.stop(); } catch { /* ignore */ }
+  }
+  voiceRecorder = null;
+  if (voiceStream) {
+    voiceStream.getTracks().forEach(track => track.stop());
+    voiceStream = null;
+  }
+  clearVoiceBlob();
+  voiceElapsedMs = 0;
+  if (voiceTimerEl) voiceTimerEl.textContent = '0:00';
+  setVoiceUi('idle');
+}
+
+function finalizeVoiceBlob() {
+  if (!voiceChunks.length) return null;
+  voiceBlob = new Blob(voiceChunks, { type: voiceMime || 'audio/webm' });
+  if (voiceBlobUrl) URL.revokeObjectURL(voiceBlobUrl);
+  voiceBlobUrl = URL.createObjectURL(voiceBlob);
+  if (voicePreviewAudio) {
+    voicePreviewAudio.src = voiceBlobUrl;
+    voicePreviewAudio.load();
+  }
+  return voiceBlob;
+}
+
+async function startVoiceRecording() {
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+    showToast('Запись голоса недоступна в этом браузере.');
+    return;
+  }
+  const mime = pickVoiceMime();
+  if (!mime) {
+    showToast('Этот браузер не умеет записывать голосовые.');
+    return;
+  }
+  await resetVoiceCompose();
+  try {
+    voiceStream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true },
+      video: false,
+    });
+  } catch {
+    showToast('Нет доступа к микрофону. Разрешите его в браузере.');
+    return;
+  }
+  voiceMime = mime;
+  voiceChunks = [];
+  voiceRecorder = new MediaRecorder(voiceStream, { mimeType: mime });
+  voiceRecorder.addEventListener('dataavailable', event => {
+    if (event.data && event.data.size > 0) voiceChunks.push(event.data);
+  });
+  voiceRecorder.addEventListener('stop', () => {
+    finalizeVoiceBlob();
+    if (voiceState === 'recording' || voiceState === 'paused') setVoiceUi('ready');
+  });
+  voiceRecorder.start(250);
+  voiceElapsedMs = 0;
+  startVoiceTicker();
+  setVoiceUi('recording');
+}
+
+async function toggleVoicePause() {
+  if (!voiceRecorder) return;
+  if (voiceState === 'recording') {
+    stopVoiceTicker();
+    voiceElapsedMs = Date.now() - voiceStartedAt;
+    if (typeof voiceRecorder.pause === 'function' && voiceRecorder.state === 'recording') {
+      try {
+        voiceRecorder.pause();
+        finalizeVoiceBlob();
+        setVoiceUi('paused');
+        return;
+      } catch { /* fall through to stop */ }
+    }
+    try { voiceRecorder.stop(); } catch { /* ignore */ }
+    setVoiceUi('ready');
+    return;
+  }
+  if (voiceState === 'paused') {
+    if (typeof voiceRecorder.resume === 'function' && voiceRecorder.state === 'paused') {
+      try {
+        voiceRecorder.resume();
+        startVoiceTicker();
+        setVoiceUi('recording');
+        return;
+      } catch { /* ignore */ }
+    }
+  }
+}
+
+async function previewVoiceNote() {
+  if (!voiceBlob && voiceChunks.length) finalizeVoiceBlob();
+  if (!voicePreviewAudio || !voiceBlobUrl) {
+    showToast('Сначала поставьте запись на паузу.');
+    return;
+  }
+  try {
+    voicePreviewAudio.currentTime = 0;
+    await voicePreviewAudio.play();
+  } catch {
+    showToast('Не удалось прослушать запись.');
+  }
+}
+
+async function sendVoiceNote() {
+  if (voiceSending) return;
+  if (voiceRecorder && voiceRecorder.state !== 'inactive') {
+    try { voiceRecorder.stop(); } catch { /* ignore */ }
+    await new Promise(resolve => setTimeout(resolve, 120));
+  }
+  if (!voiceBlob && voiceChunks.length) finalizeVoiceBlob();
+  if (!voiceBlob || voiceBlob.size < 64) {
+    showToast('Запишите голосовое перед отправкой.');
+    return;
+  }
+  voiceSending = true;
+  if (voiceStatusEl) voiceStatusEl.textContent = 'Отправка…';
+  if (voiceSendBtn) voiceSendBtn.disabled = true;
+  try {
+    const ext = voiceMime.includes('mp4') ? 'm4a' : voiceMime.includes('ogg') ? 'ogg' : 'webm';
+    const form = new FormData();
+    form.append('file', voiceBlob, `voice.${ext}`);
+    const response = await fetch(voiceEndpoint(), { method: 'POST', body: form });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || data.voice_error || `HTTP ${response.status}`);
+    showToast('Голосовое отправлено на BabyBox');
+    addEvent('Голосовое сообщение', 'Воспроизведение на динамиках BabyBox', 'green');
+    await resetVoiceCompose();
+  } catch (error) {
+    showToast(error.message || 'Не удалось отправить голосовое.');
+    if (voiceStatusEl) voiceStatusEl.textContent = 'Ошибка отправки';
+  } finally {
+    voiceSending = false;
+    if (voiceSendBtn) voiceSendBtn.disabled = false;
+  }
+}
+
+talkBtn?.addEventListener('click', async () => {
+  if (voiceState === 'idle') {
+    await startVoiceRecording();
+    return;
+  }
+  // Повторное нажатие микрофона во время записи — пауза/готово.
+  if (voiceState === 'recording') {
+    await toggleVoicePause();
+    return;
+  }
+  // Если панель уже открыта — просто ничего / или cancel? Keep panel.
+});
+
+voicePauseBtn?.addEventListener('click', () => { void toggleVoicePause(); });
+voicePreviewBtn?.addEventListener('click', () => { void previewVoiceNote(); });
+voiceSendBtn?.addEventListener('click', () => { void sendVoiceNote(); });
+voiceCancelBtn?.addEventListener('click', () => { void resetVoiceCompose(); });
+
 function formatBytes(size) {
   if (!Number.isFinite(size) || size < 0) return '';
   if (size < 1024) return `${size} Б`;
@@ -1771,6 +2026,9 @@ let lockPurpose = 'panel';
 let developerEnabled = false;
 let developerStatsTimer = null;
 let developerSshTimer = null;
+let developerSshHistory = [];
+let developerSshHistoryIndex = -1;
+let developerSshHistoryDraft = '';
 let developerVncUrl = null;
 let developerDeviceIp = null;
 let coolerActiveHigh = true;
@@ -2023,6 +2281,7 @@ async function loadDeveloperSystem() {
     if (data.ssh) setDeveloperSshConnected(!!data.ssh.connected);
     if (typeof data.cooler_on === 'boolean') applyCoolerState(data.cooler_on, data);
     else if (typeof data.cooler === 'boolean') applyCoolerState(data.cooler, data);
+    if (typeof data.sensors_exceed === 'boolean') applySensorsExceedState(data.sensors_exceed);
   } catch (error) {
     $('#developerCpuTempNote').textContent = error.message || 'Ошибка чтения';
   }
@@ -2135,6 +2394,44 @@ $('#developerCoolerBtn')?.addEventListener('click', event => {
   void setCoolerEnabled(enabled);
 });
 
+function applySensorsExceedState(enabled) {
+  const btn = $('#developerSensorsExceedBtn');
+  if (!btn) return;
+  btn.setAttribute('aria-checked', String(!!enabled));
+}
+
+async function setSensorsExceedEnabled(enabled) {
+  applySensorsExceedState(enabled);
+  try {
+    const response = await fetch('/api/developer/sensors-exceed', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: !!enabled }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.ok) throw new Error(data.error || 'Не удалось переключить тест датчиков');
+    applySensorsExceedState(typeof data.enabled === 'boolean' ? data.enabled : enabled);
+    // Reset dismiss flags so popups appear again on next status poll.
+    Object.keys(SENSOR_LIMITS).forEach(key => { alarmDismissed[key] = false; });
+    if (enabled) {
+      showToast('Тест: датчики завышены. Смотри главную — красный фон и алармы.');
+    } else {
+      clearAlarmPopups();
+      showToast('Тест выключен — снова реальные значения.');
+    }
+  } catch (error) {
+    applySensorsExceedState(!enabled);
+    showToast(error.message || 'Не удалось переключить тест датчиков.');
+  }
+}
+
+$('#developerSensorsExceedBtn')?.addEventListener('click', event => {
+  event.stopPropagation();
+  if (!developerEnabled) return;
+  const enabled = $('#developerSensorsExceedBtn').getAttribute('aria-checked') !== 'true';
+  void setSensorsExceedEnabled(enabled);
+});
+
 $('#developerCoolerInvertBtn')?.addEventListener('click', async event => {
   event.stopPropagation();
   if (!developerEnabled) return;
@@ -2200,12 +2497,92 @@ $('#developerSshDisconnectBtn')?.addEventListener('click', async () => {
   appendDeveloperSshOutput('\n[отключено]\n');
 });
 
+function pushDeveloperSshHistory(command) {
+  const value = String(command || '').trimEnd();
+  if (!value) return;
+  if (developerSshHistory[developerSshHistory.length - 1] !== value) {
+    developerSshHistory.push(value);
+    if (developerSshHistory.length > 200) developerSshHistory.shift();
+  }
+  developerSshHistoryIndex = -1;
+  developerSshHistoryDraft = '';
+}
+
+function moveDeveloperSshHistory(direction) {
+  const input = $('#developerSshInput');
+  if (!input || input.disabled || !developerSshHistory.length) return;
+  if (developerSshHistoryIndex === -1) {
+    developerSshHistoryDraft = input.value;
+    developerSshHistoryIndex = developerSshHistory.length;
+  }
+  const next = developerSshHistoryIndex + direction;
+  if (next < 0) {
+    developerSshHistoryIndex = 0;
+    input.value = developerSshHistory[0] || '';
+  } else if (next >= developerSshHistory.length) {
+    developerSshHistoryIndex = -1;
+    input.value = developerSshHistoryDraft;
+  } else {
+    developerSshHistoryIndex = next;
+    input.value = developerSshHistory[developerSshHistoryIndex];
+  }
+  const end = input.value.length;
+  input.setSelectionRange(end, end);
+}
+
+async function completeDeveloperSshInput() {
+  const input = $('#developerSshInput');
+  if (!input || input.disabled) return;
+  try {
+    const response = await fetch('/api/developer/ssh', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'complete', input: input.value }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.ok) throw new Error(data.error || 'Автодополнение недоступно');
+    const matches = Array.isArray(data.matches) ? data.matches : [];
+    if (typeof data.completed === 'string' && data.completed !== input.value) {
+      input.value = data.completed;
+      const end = input.value.length;
+      input.setSelectionRange(end, end);
+    }
+    if (matches.length > 1) {
+      appendDeveloperSshOutput(`\n${matches.join('  ')}\n`);
+    } else if (matches.length === 0) {
+      appendDeveloperSshOutput('\n[нет совпадений]\n');
+    }
+  } catch (error) {
+    appendDeveloperSshOutput(`\n[tab] ${error.message || 'сбой автодополнения'}\n`);
+  }
+}
+
+$('#developerSshInput')?.addEventListener('keydown', event => {
+  if (event.key === 'ArrowUp') {
+    event.preventDefault();
+    moveDeveloperSshHistory(-1);
+    return;
+  }
+  if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    moveDeveloperSshHistory(1);
+    return;
+  }
+  if (event.key === 'Tab') {
+    event.preventDefault();
+    void completeDeveloperSshInput();
+  }
+});
+
 $('#developerSshForm')?.addEventListener('submit', async event => {
   event.preventDefault();
   const input = $('#developerSshInput');
   if (!input || input.disabled) return;
   const command = input.value;
+  pushDeveloperSshHistory(command);
   input.value = '';
+  developerSshHistoryIndex = -1;
+  developerSshHistoryDraft = '';
   try {
     const response = await fetch('/api/developer/ssh', {
       method: 'POST',

@@ -7,6 +7,7 @@ Screens:
   time  — after home Wi-Fi connect
   music — lullaby playing
   alarm — alarm clock ringing
+  voice — parent voice note playing
   lamp  — night light ON for 3 seconds
 """
 
@@ -113,6 +114,7 @@ def _load_status() -> dict:
             "ready": READY_FLAG.exists(),
             "lullaby": False,
             "alarm": False,
+            "voice": False,
             "lamp_until": 0,
         }
 
@@ -120,6 +122,8 @@ def _load_status() -> dict:
 def _resolve_mode(status: dict, now: float) -> str:
     if status.get("alarm"):
         return "alarm"
+    if status.get("voice"):
+        return "voice"
     if float(status.get("lamp_until") or 0) > now:
         return "lamp"
     if status.get("lullaby"):
@@ -201,6 +205,18 @@ def _draw_alarm(draw) -> None:
     draw.line([(cx + 12, cy + 24), (cx + 18, cy + 30)], fill=255)
 
 
+def _draw_voice(draw) -> None:
+    """Microphone glyph centered on the OLED."""
+    cx, cy = WIDTH // 2, HEIGHT // 2
+    # Capsule mic (ellipse + sides — no rounded_rectangle dependency)
+    draw.ellipse([cx - 11, cy - 24, cx + 11, cy - 4], outline=255)
+    draw.rectangle([cx - 11, cy - 14, cx + 11, cy + 2], outline=255)
+    draw.ellipse([cx - 11, cy - 8, cx + 11, cy + 12], outline=255)
+    draw.arc([cx - 18, cy - 6, cx + 18, cy + 22], start=10, end=170, fill=255)
+    draw.line([(cx, cy + 22), (cx, cy + 28)], fill=255)
+    draw.line([(cx - 12, cy + 28), (cx + 12, cy + 28)], fill=255)
+
+
 def _draw_time(draw, font, text: str) -> None:
     bbox = draw.textbbox((0, 0), text, font=font)
     tw = bbox[2] - bbox[0]
@@ -272,6 +288,8 @@ def main() -> int:
                         _draw_wifi(draw)
                     elif mode == "alarm":
                         _draw_alarm(draw)
+                    elif mode == "voice":
+                        _draw_voice(draw)
                     elif mode == "music":
                         _draw_music(draw)
                     elif mode == "lamp":

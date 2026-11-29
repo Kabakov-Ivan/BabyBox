@@ -72,8 +72,24 @@
           <video class="stream-media" id="videoStream" playsinline autoplay muted controls hidden></video>
           <div class="stream-error" id="streamError" hidden>Не удалось получить видеопоток с камеры.</div>
           <div class="camera-overlay"><span id="streamClock">--:--</span></div>
+          <div class="voice-compose" id="voiceCompose" hidden>
+            <div class="voice-compose-main">
+              <span class="voice-dot" id="voiceDot" aria-hidden="true"></span>
+              <strong id="voiceTimer">0:00</strong>
+              <span class="voice-status" id="voiceStatus">Запись…</span>
+            </div>
+            <div class="voice-compose-actions">
+              <button class="voice-btn" id="voicePauseBtn" type="button" title="Пауза">⏸</button>
+              <button class="voice-btn" id="voicePreviewBtn" type="button" title="Прослушать" hidden>▶</button>
+              <button class="voice-btn voice-send" id="voiceSendBtn" type="button" title="Отправить на BabyBox" hidden>✈</button>
+              <button class="voice-btn voice-cancel" id="voiceCancelBtn" type="button" title="Отмена">✕</button>
+            </div>
+            <audio id="voicePreviewAudio" preload="none" hidden></audio>
+          </div>
           <div class="camera-controls">
-            <button class="round-control" id="talkBtn" type="button" aria-label="Микрофон — скоро" title="Голос родителя — скоро" disabled><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3Z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+            <button class="round-control talk-control" id="talkBtn" type="button" aria-pressed="false" aria-label="Голосовое сообщение" title="Голосовое сообщение">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3Z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+            </button>
             <button class="round-control" id="snapshotBtn" type="button" aria-label="Сделать снимок" title="Снимок в Записи" disabled><svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
             <button class="round-control record-control" id="cameraRecordBtn" type="button" aria-pressed="false" aria-label="Начать запись видео" title="Запись видео" disabled>
               <svg class="icon-record" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5.5"/></svg>
@@ -496,6 +512,16 @@
                   </div>
                 </div>
 
+                <div class="setting-block autonight-card">
+                  <div class="autonight-row">
+                    <div>
+                      <h3>Превысить датчики</h3>
+                      <p>Тест алармов: завышенные значения, красный фон и уведомления. Выключи — снова реальные показания.</p>
+                    </div>
+                    <button class="switch" id="developerSensorsExceedBtn" type="button" role="switch" aria-checked="false" aria-label="Превысить датчики" title="Превысить датчики"><i></i></button>
+                  </div>
+                </div>
+
                 <div class="developer-remote setting-block">
                   <div class="developer-remote-head">
                     <div>
@@ -582,7 +608,7 @@
       </div>
       <h2 id="alarmRingTitle">Будильник</h2>
       <p class="alarm-ring-time" id="alarmRingTime">--:--</p>
-      <p class="alarm-ring-note">Сигнал играет на BabyBox. Отключите или отложите на 5 минут.</p>
+      <p class="alarm-ring-note">Сигнал играет на BabyBox. Отключите или отложите его.</p>
       <div class="alarm-ring-actions">
         <button class="button button-danger" id="alarmDismissBtn" type="button">Отключить будильник</button>
         <button class="button button-secondary" id="alarmSnoozeBtn" type="button">Отложить на 5 мин</button>
@@ -593,6 +619,6 @@
   <section class="lock-screen" id="lockScreen" role="dialog" aria-modal="true" aria-labelledby="lockTitle" hidden>
     <div class="lock-card panel"><span class="lock-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg></span><h1 id="lockTitle">Панель заблокирована</h1><p id="lockSubtitle">Введите PIN-код, чтобы продолжить.</p><form id="unlockForm"><label class="visually-hidden" for="unlockPin">PIN-код</label><input id="unlockPin" type="password" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{4,8}" maxlength="8" required><div class="pin-pad" aria-label="Цифровая клавиатура"><button type="button" data-pin-digit="1">1</button><button type="button" data-pin-digit="2">2</button><button type="button" data-pin-digit="3">3</button><button type="button" data-pin-digit="4">4</button><button type="button" data-pin-digit="5">5</button><button type="button" data-pin-digit="6">6</button><button type="button" data-pin-digit="7">7</button><button type="button" data-pin-digit="8">8</button><button type="button" data-pin-digit="9">9</button><button type="button" data-pin-action="clear">Очистить</button><button type="button" data-pin-digit="0">0</button><button type="button" data-pin-action="backspace" aria-label="Удалить последнюю цифру">⌫</button></div><button class="button button-primary" id="unlockSubmitBtn" type="submit">Разблокировать</button><button class="button button-secondary" id="unlockCancelBtn" type="button" hidden>Отмена</button></form><small id="unlockStatus" role="status"></small></div>
   </section>
-  <script src="../static/script.js?v=alarm-2"></script>
+  <script src="../static/script.js?v=voice-1"></script>
 </body>
 </html>

@@ -600,6 +600,106 @@ h1, h2, h3, p { margin-top: 0; }
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
+.talk-control[aria-pressed="true"],
+.talk-control.is-active {
+  border-color: #5ecf9a;
+  background: #15382f;
+  color: #7fe5be;
+  box-shadow: 0 0 16px rgb(47 184 130 / 28%);
+}
+.voice-compose {
+  position: absolute;
+  z-index: 6;
+  left: 12px;
+  right: 12px;
+  bottom: 58px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 14px;
+  background: rgb(8 14 24 / 88%);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 12px 30px rgb(0 0 0 / 28%);
+}
+.voice-compose[hidden] { display: none !important; }
+.voice-compose-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.voice-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ff5d5d;
+  box-shadow: 0 0 0 0 rgb(255 93 93 / 45%);
+  animation: voice-pulse 1.2s ease-in-out infinite;
+}
+.voice-compose.is-paused .voice-dot {
+  background: #f0b35a;
+  animation: none;
+}
+.voice-compose.is-ready .voice-dot {
+  background: #2bd89a;
+  animation: none;
+}
+@keyframes voice-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(255 93 93 / 40%); }
+  50% { box-shadow: 0 0 0 8px rgb(255 93 93 / 0%); }
+}
+.voice-compose-main strong {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.02em;
+}
+.voice-status {
+  color: #9aa9bf;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.voice-compose-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+.voice-btn {
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 6%);
+  color: #edf3ff;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.voice-btn:hover { background: rgb(255 255 255 / 12%); }
+.voice-btn[hidden] { display: none !important; }
+.voice-btn.voice-send {
+  background: #1f8a62;
+  border-color: #2bd89a;
+  color: #e8fff5;
+}
+.voice-btn.voice-cancel { color: #ffb4b4; }
+body[data-theme="light"] .voice-compose {
+  background: rgb(255 255 255 / 92%);
+  border-color: var(--border);
+  color: #1a1a1a;
+}
+body[data-theme="light"] .voice-status { color: #5d6f86; }
+body[data-theme="light"] .voice-btn {
+  background: #eef2f6;
+  border-color: var(--border);
+  color: #1a1a1a;
+}
+
 .round-control {
   width: 44px;
   height: 44px;

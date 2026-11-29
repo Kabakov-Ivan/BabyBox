@@ -45,6 +45,7 @@ def load() -> dict[str, Any]:
         "ready": READY_FLAG.exists(),
         "lullaby": bool(data.get("lullaby")),
         "alarm": bool(data.get("alarm")),
+        "voice": bool(data.get("voice")),
         "lamp_until": float(data.get("lamp_until") or 0),
         "updated_at": data.get("updated_at"),
     }
@@ -60,6 +61,13 @@ def set_lullaby(enabled: bool) -> dict[str, Any]:
 def set_alarm(enabled: bool) -> dict[str, Any]:
     data = _read()
     data["alarm"] = bool(enabled)
+    _write(data)
+    return load()
+
+
+def set_voice(enabled: bool) -> dict[str, Any]:
+    data = _read()
+    data["voice"] = bool(enabled)
     _write(data)
     return load()
 
