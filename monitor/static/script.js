@@ -1017,6 +1017,10 @@ function applyDevicePayload(payload) {
   if (Object.hasOwn(payload, 'autonight_enabled')) {
     applyAutoNightlightState(Boolean(payload.autonight_enabled));
   }
+  if (Object.hasOwn(payload, 'lullaby')) {
+    const lullabyBtn = $('.control-tile[data-action="lullaby"]');
+    if (lullabyBtn) setControlState(lullabyBtn, Boolean(payload.lullaby));
+  }
 
   const live = {};
   Object.keys(SENSOR_LIMITS).forEach(key => {
@@ -1235,49 +1239,37 @@ $$('.control-tile:not(:disabled)').forEach(button => {
     }
 
     if (action === 'lullaby') {
+      // Sound plays on Raspberry Pi speakers — not in this browser.
       stopPreview();
-      const audio = $('#lullabyAudio');
-      if (!enabling) {
-        audio?.pause();
-        setControlState(button, false);
-        await sendCommand('lullaby', false);
-        addEvent('Колыбельная: выключено', 'Воспроизведение остановлено на этом устройстве');
-        return;
+      try { lullabyAudio?.pause(); } catch { /* ignore */ }
+      try {
+        const response = await fetch(controlEndpoint(), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'lullaby', enabled: enabling })
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || data.lullaby_error || `HTTP ${response.status}`);
+        const on = Object.hasOwn(data, 'lullaby') ? Boolean(data.lullaby) : Boolean(data.enabled);
+        setControlState(button, on);
+        addEvent(
+          `Колыбельная: ${on ? 'играет' : 'выключено'}`,
+          on ? 'Воспроизведение на BabyBox (динамики)' : 'Остановлено на BabyBox',
+          on ? 'green' : ''
+        );
+      } catch (error) {
+        showToast(error.message || 'Не удалось управлять колыбельной на BabyBox.');
       }
-      if (audio?.src) {
-        try {
-          audio.currentTime = 0;
-          await audio.play();
-        } catch {
-          showToast('Не удалось запустить воспроизведение на этом устройстве.');
-          return;
-        }
-      } else {
-        try { playLullaby(); }
-        catch { showToast('Звуковое воспроизведение недоступно в этом браузере.'); return; }
-      }
-      setControlState(button, true);
-      await sendCommand('lullaby', true);
-      addEvent('Колыбельная: играет', 'Воспроизведение на этом устройстве', 'green');
       return;
     }
 
     if (apiOnline) {
       const accepted = await sendCommand(action, enabling, { volume: Math.round(DEFAULT_VOLUME * 100) });
       if (!accepted) return;
-    } else if (action === 'lullaby' && enabling) {
-      try {
-        playLullaby();
-      } catch {
-        showToast('Звуковое воспроизведение недоступно в этом браузере.');
-        return;
-      }
     }
 
     setControlState(button, enabling);
-
-    const label = action === 'lullaby' ? 'Колыбельная' : 'Ночник';
-    addEvent(`${label}: ${enabling ? 'включено' : 'выключено'}`, apiOnline ? 'Команда отправлена устройству' : 'Изменение в интерфейсе', enabling ? 'green' : '');
+    addEvent(`Ночник: ${enabling ? 'включено' : 'выключено'}`, apiOnline ? 'Команда отправлена устройству' : 'Изменение в интерфейсе', enabling ? 'green' : '');
   });
 });
 
@@ -1509,10 +1501,8 @@ async function loadLullabyChoices() {
 }
 
 lullabyAudio?.addEventListener('ended', () => {
+  // Settings preview only — main-screen lullaby plays on the Pi.
   stopPreview();
-  const button = $('.control-tile[data-action="lullaby"]');
-  if (button) setControlState(button, false);
-  void sendCommand('lullaby', false);
 });
 
 function applyNotificationsState(enabled) {

@@ -30,13 +30,13 @@ if [ ! -x "${APP_DIR}/.venv/bin/python" ]; then
 fi
 
 apt-get update
-apt-get install -y hostapd dnsmasq python3-picamera2 libgpiod2 ffmpeg fonts-dejavu-core
+apt-get install -y hostapd dnsmasq python3-picamera2 libgpiod2 ffmpeg fonts-dejavu-core alsa-utils
 
 # Flask + DHT-11 / OLED libraries inside the app venv
 "${APP_DIR}/.venv/bin/pip" install -r "${APP_DIR}/requirements.txt"
 
 # CSI camera / GPIO access for the web service user
-usermod -aG video,gpio,i2c "$USER_NAME" 2>/dev/null || true
+usermod -aG video,gpio,i2c,audio "$USER_NAME" 2>/dev/null || true
 
 # Photos / clips gallery + sensor history folders
 SAVE_DIR="$(getent passwd "$USER_NAME" | cut -d: -f6)/Save_BabyBox"

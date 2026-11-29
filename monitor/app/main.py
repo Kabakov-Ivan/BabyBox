@@ -9,6 +9,7 @@ from pathlib import Path
 
 from camera_stream import BOUNDARY, camera
 from dht_sensor import dht
+from lullaby_player import lullaby
 from media_store import media_store
 from mq135_sensor import mq135
 from cooler import cooler
@@ -704,6 +705,7 @@ def api_status():
     payload = dht.status()
     payload.update(mq135.status())
     payload.update(nightlight.status())
+    payload.update(lullaby.status())
     return jsonify(payload)
 
 
@@ -728,9 +730,17 @@ def api_control():
         return jsonify(ok=True, action="light", enabled=nightlight.is_on(), **status)
 
     if action == "lullaby":
-        # Sound plays in the browser; OLED shows music icon while enabled.
-        _oled_safe("set_lullaby", enabled)
-        return jsonify(ok=True, action="lullaby", enabled=bool(enabled))
+        # Playback on Raspberry Pi Mini Jack (not in the browser).
+        filename = data.get("file")
+        ok = lullaby.set(enabled, filename if isinstance(filename, str) else None)
+        status = lullaby.status()
+        if not ok and enabled:
+            return jsonify(
+                error=status.get("lullaby_error") or "Не удалось запустить колыбельную на BabyBox",
+                **status,
+            ), 500
+        _oled_safe("set_lullaby", lullaby.is_playing())
+        return jsonify(ok=True, action="lullaby", enabled=lullaby.is_playing(), **status)
 
     return jsonify(error=f"Unknown action: {action}"), 400
 
