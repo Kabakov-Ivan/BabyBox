@@ -1,8 +1,8 @@
-"""Play lullaby WAV files on the Raspberry Pi speakers / Mini Jack.
+"""Play lullaby WAV on the Raspberry Pi (Mini Jack / speakers).
 
-Runs from babybox-web (systemd). Desktop music uses PipeWire/Pulse, so we must
-set XDG_RUNTIME_DIR and prefer pw-play/paplay; aplay alone often has no sound
-under the service.
+CLI `pw-play` works in a user session; babybox-web is a systemd service, so we
+must inject XDG_RUNTIME_DIR + DBUS for PipeWire and never attach PIPE to a
+long-running player (stderr buffer deadlock = process alive, no sound).
 """
 
 from __future__ import annotations
@@ -26,46 +26,82 @@ SOUNDS_DIR = Path(
     )
 )
 SAFE_NAME = re.compile(r"^[a-zA-Z0-9_-]+\.wav$")
+PLAY_LOG = Path(os.environ.get("BABYBOX_LULLABY_LOG", "/tmp/babybox-lullaby-play.log"))
 
 
-def _ensure_runtime_dir() -> None:
-    """systemd services often lack the session bus PipeWire/Pulse need."""
-    if os.environ.get("XDG_RUNTIME_DIR"):
-        return
-    path = f"/run/user/{os.getuid()}"
-    if os.path.isdir(path):
-        os.environ["XDG_RUNTIME_DIR"] = path
+def _uid() -> int:
+    return os.getuid()
 
 
-def _run_quiet(cmd: list[str], timeout: float = 3.0) -> None:
-    try:
-        subprocess.run(
-            cmd,
-            check=False,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=timeout,
-            env=os.environ.copy(),
-        )
-    except Exception:
-        pass
+def _runtime_dir() -> str:
+    configured = os.environ.get("XDG_RUNTIME_DIR", "").strip()
+    if configured and os.path.isdir(configured):
+        return configured
+    path = f"/run/user/{_uid()}"
+    return path
+
+
+def _session_env() -> dict[str, str]:
+    env = os.environ.copy()
+    runtime = _runtime_dir()
+    env["XDG_RUNTIME_DIR"] = runtime
+    env["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path={runtime}/bus"
+    pulse = f"{runtime}/pulse/native"
+    if os.path.exists(pulse):
+        env["PULSE_SERVER"] = f"unix:{pulse}"
+    # Ensure common bins exist even with a minimal systemd PATH.
+    path = env.get("PATH", "")
+    extras = "/usr/local/bin:/usr/bin:/bin"
+    env["PATH"] = f"{extras}:{path}" if path else extras
+    return env
+
+
+def _which(name: str) -> Optional[str]:
+    env = _session_env()
+    found = shutil.which(name, path=env.get("PATH"))
+    if found:
+        return found
+    for prefix in ("/usr/bin", "/usr/local/bin", "/bin"):
+        candidate = Path(prefix) / name
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    return None
+
+
+def _run(cmd: list[str], timeout: float = 4.0) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        cmd,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        env=_session_env(),
+    )
 
 
 def _boost_volume() -> None:
-    """Push output to maximum — user asked for max volume on the Pi."""
-    # PipeWire
-    _run_quiet(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0"])
-    _run_quiet(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "1.0"])
-    # PulseAudio / pipewire-pulse
-    _run_quiet(["pactl", "set-sink-mute", "@DEFAULT_SINK@", "0"])
-    _run_quiet(["pactl", "set-sink-volume", "@DEFAULT_SINK@", "100%"])
-    # ALSA mixers (names differ by card)
+    _run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0"])
+    _run(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "1.0"])
+    _run(["pactl", "set-sink-mute", "@DEFAULT_SINK@", "0"])
+    _run(["pactl", "set-sink-volume", "@DEFAULT_SINK@", "100%"])
     for control in ("Master", "PCM", "Headphone", "Speaker", "Digital", "Playback"):
-        _run_quiet(["amixer", "-q", "set", control, "100%", "unmute"])
-        _run_quiet(["amixer", "-q", "sset", control, "100%", "unmute"])
-    # Legacy Pi jack route (headphones = Mini Jack). Ignore if unsupported.
+        _run(["amixer", "-q", "set", control, "100%", "unmute"])
     if os.environ.get("BABYBOX_FORCE_HEADPHONES", "0") != "0":
-        _run_quiet(["amixer", "cset", "numid=3", "1"])
+        _run(["amixer", "cset", "numid=3", "1"])
+
+
+def _session_diag() -> dict:
+    runtime = _runtime_dir()
+    return {
+        "runtime_dir": runtime,
+        "runtime_dir_exists": os.path.isdir(runtime),
+        "pipewire_socket": os.path.exists(f"{runtime}/pipewire-0"),
+        "pulse_socket": os.path.exists(f"{runtime}/pulse/native"),
+        "bus_socket": os.path.exists(f"{runtime}/bus"),
+        "pw_play": _which("pw-play"),
+        "paplay": _which("paplay"),
+        "aplay": _which("aplay"),
+    }
 
 
 class LullabyPlayer:
@@ -82,12 +118,14 @@ class LullabyPlayer:
 
     def status(self) -> dict:
         with self._lock:
-            return {
+            payload = {
                 "lullaby": self._playing,
                 "lullaby_file": self._file,
                 "lullaby_error": self._error,
                 "lullaby_backend": self._backend,
             }
+        payload["lullaby_diag"] = _session_diag()
+        return payload
 
     def is_playing(self) -> bool:
         with self._lock:
@@ -120,35 +158,28 @@ class LullabyPlayer:
         return path
 
     def _candidate_cmds(self, path: Path) -> list[tuple[str, list[str]]]:
-        """Ordered backends: same stack the desktop music player uses first."""
-        file_s = str(path)
+        file_s = str(path.resolve())
         out: list[tuple[str, list[str]]] = []
-        if shutil.which("pw-play"):
-            out.append(("pw-play", ["pw-play", file_s]))
-        if shutil.which("paplay"):
-            out.append(("paplay", ["paplay", file_s]))
-        if shutil.which("ffplay"):
+        pw_play = _which("pw-play")
+        if pw_play:
+            out.append(("pw-play", [pw_play, file_s]))
+        paplay = _which("paplay")
+        if paplay:
+            out.append(("paplay", [paplay, file_s]))
+        ffplay = _which("ffplay")
+        if ffplay:
             out.append(
                 (
                     "ffplay",
-                    ["ffplay", "-nodisp", "-autoexit", "-loglevel", "error", "-i", file_s],
+                    [ffplay, "-nodisp", "-autoexit", "-loglevel", "error", "-i", file_s],
                 )
             )
-        if shutil.which("aplay"):
-            # default → plughw (resample) → hw
-            out.append(("aplay-default", ["aplay", "-q", "-D", "default", file_s]))
-            out.append(("aplay-plughw", ["aplay", "-q", "-D", "plughw:0,0", file_s]))
-            out.append(("aplay", ["aplay", "-q", file_s]))
+        aplay = _which("aplay")
+        if aplay:
+            out.append(("aplay-pipewire", [aplay, "-q", "-D", "pipewire", file_s]))
+            out.append(("aplay-default", [aplay, "-q", "-D", "default", file_s]))
+            out.append(("aplay-plughw", [aplay, "-q", "-D", "plughw:0,0", file_s]))
         return out
-
-    def _pick_backend(self, path: Path) -> tuple[str, list[str]]:
-        candidates = self._candidate_cmds(path)
-        if not candidates:
-            raise FileNotFoundError(
-                "Нет плеера (pw-play/paplay/aplay). sudo apt install pipewire-pulse alsa-utils"
-            )
-        # Prefer first available; probe briefly only if previous play failed.
-        return candidates[0]
 
     def set(self, enabled: bool, filename: Optional[str] = None) -> bool:
         if enabled:
@@ -156,7 +187,6 @@ class LullabyPlayer:
         return self.stop()
 
     def start(self, filename: Optional[str] = None) -> bool:
-        _ensure_runtime_dir()
         try:
             path = self._resolve_path(filename)
         except Exception as exc:
@@ -165,6 +195,17 @@ class LullabyPlayer:
                 self._playing = False
                 self._file = None
             log.warning("Lullaby start failed: %s", exc)
+            return False
+
+        diag = _session_diag()
+        log.info("Lullaby diag before start: %s", diag)
+        if not diag["runtime_dir_exists"]:
+            with self._lock:
+                self._error = (
+                    f"Нет {diag['runtime_dir']} — войди в сессию на Pi или: "
+                    "loginctl enable-linger $USER"
+                )
+                self._playing = False
             return False
 
         self.stop()
@@ -182,7 +223,6 @@ class LullabyPlayer:
             daemon=True,
         )
         self._thread.start()
-        log.info("Lullaby start requested: %s (XDG_RUNTIME_DIR=%s)", path.name, os.environ.get("XDG_RUNTIME_DIR"))
         return True
 
     def stop(self) -> bool:
@@ -205,110 +245,101 @@ class LullabyPlayer:
         if thread and thread.is_alive() and thread is not threading.current_thread():
             thread.join(timeout=2.0)
         self._thread = None
-        log.info("Lullaby stopped")
         return True
 
     def _spawn(self, cmd: list[str]) -> subprocess.Popen:
-        env = os.environ.copy()
-        _ensure_runtime_dir()
-        if "XDG_RUNTIME_DIR" in env:
-            pulse = Path(env["XDG_RUNTIME_DIR"]) / "pulse" / "native"
-            if pulse.exists():
-                env.setdefault("PULSE_SERVER", f"unix:{pulse}")
+        PLAY_LOG.parent.mkdir(parents=True, exist_ok=True)
+        log_fh = PLAY_LOG.open("ab", buffering=0)
+        log_fh.write(f"\n--- {time.strftime('%F %T')} cmd={' '.join(cmd)}\n".encode())
+        # DEVNULL-like via log file: no PIPE deadlock, errors still visible on disk.
         return subprocess.Popen(
             cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            env=env,
+            stdout=log_fh,
+            stderr=subprocess.STDOUT,
+            env=_session_env(),
+            close_fds=True,
         )
 
-    def _try_play_once(self, path: Path) -> tuple[bool, str, Optional[str]]:
-        """Try backends until one starts and stays alive briefly or finishes ok."""
-        last_err = None
-        for name, cmd in self._candidate_cmds(path):
+    def _try_backends(self, path: Path) -> tuple[bool, str, Optional[str]]:
+        candidates = self._candidate_cmds(path)
+        if not candidates:
+            return False, "none", "Нет pw-play/paplay/aplay в PATH сервиса"
+
+        last_err: Optional[str] = None
+        for name, cmd in candidates:
             if self._stop.is_set():
                 return False, name, "stopped"
-            log.info("Lullaby trying backend %s: %s", name, " ".join(cmd))
+            log.info("Lullaby trying %s", " ".join(cmd))
             try:
                 proc = self._spawn(cmd)
             except Exception as exc:
-                last_err = f"{name}: {exc}"
+                last_err = f"{name}: start error: {exc}"
                 continue
 
             with self._lock:
                 self._proc = proc
                 self._backend = name
+                self._playing = True
 
-            # Give it a moment to fail fast (device busy / no pipewire).
-            time.sleep(0.35)
-            if self._stop.is_set():
-                if proc.poll() is None:
+            # Fail-fast window.
+            deadline = time.time() + 0.5
+            while time.time() < deadline and proc.poll() is None:
+                if self._stop.wait(0.05):
                     try:
                         proc.terminate()
                     except Exception:
                         pass
-                return False, name, "stopped"
+                    return False, name, "stopped"
 
-            if proc.poll() is None:
-                # Still running — good, wait until end or stop.
-                while proc.poll() is None:
-                    if self._stop.wait(0.2):
-                        try:
-                            proc.terminate()
-                            proc.wait(timeout=1.0)
-                        except Exception:
-                            try:
-                                proc.kill()
-                            except Exception:
-                                pass
-                        return False, name, "stopped"
-                rc = proc.returncode or 0
-                err = ""
+            if proc.poll() is not None:
+                rc = proc.returncode
                 try:
-                    err = (proc.stderr.read() or b"").decode("utf-8", "replace").strip()
+                    tail = PLAY_LOG.read_text(encoding="utf-8", errors="replace")[-500:]
                 except Exception:
-                    pass
-                if rc == 0:
-                    return True, name, None
-                last_err = f"{name} exit {rc}: {err or 'no stderr'}"
+                    tail = ""
+                last_err = f"{name} exit {rc}. log: {tail.strip() or 'empty'}"
                 log.warning("Lullaby backend failed: %s", last_err)
                 continue
 
-            # Exited immediately — capture error, try next backend.
+            # Still running → treat as success; wait until end or stop.
+            while proc.poll() is None:
+                if self._stop.wait(0.2):
+                    try:
+                        proc.terminate()
+                        proc.wait(timeout=1.0)
+                    except Exception:
+                        try:
+                            proc.kill()
+                        except Exception:
+                            pass
+                    return False, name, "stopped"
             rc = proc.returncode or 0
-            err = ""
-            try:
-                err = (proc.stderr.read() or b"").decode("utf-8", "replace").strip()
-            except Exception:
-                pass
-            last_err = f"{name} exit {rc}: {err or 'silent fail'}"
-            log.warning("Lullaby backend failed fast: %s", last_err)
+            if rc == 0:
+                return True, name, None
+            last_err = f"{name} ended with {rc}"
+            log.warning("Lullaby backend ended badly: %s", last_err)
 
         return False, self._backend or "none", last_err or "all backends failed"
 
     def _loop(self, path: Path) -> None:
-        _ensure_runtime_dir()
-        _boost_volume()
+        try:
+            _boost_volume()
+        except Exception as exc:
+            log.warning("Volume boost failed: %s", exc)
 
         while not self._stop.is_set():
-            with self._lock:
-                self._playing = True
-            ok, backend, err = self._try_play_once(path)
+            ok, backend, err = self._try_backends(path)
             with self._lock:
                 self._backend = backend
                 self._proc = None
-                if err and not self._stop.is_set():
+                if err and err != "stopped" and not self._stop.is_set():
                     self._error = err
-            if self._stop.is_set():
+                    self._playing = False
+            if self._stop.is_set() or not ok:
                 break
-            if not ok:
-                # Don't spin CPU if nothing can play.
-                log.error("Lullaby cannot play: %s", err)
-                break
-            # Track finished cleanly — loop until user turns off.
             with self._lock:
                 self._error = None
-            time.sleep(0.1)
+            time.sleep(0.05)
 
         with self._lock:
             self._playing = False

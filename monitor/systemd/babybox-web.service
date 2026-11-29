@@ -1,6 +1,6 @@
 [Unit]
 Description=BabyBox web monitor
-After=network.target babybox-boot-wifi.service sound.target
+After=network.target sound.target babybox-boot-wifi.service
 Wants=babybox-boot-wifi.service babybox-dht.service babybox-mq135.service
 
 [Service]
@@ -9,10 +9,12 @@ User=admin
 Group=admin
 SupplementaryGroups=audio
 WorkingDirectory=/home/admin/BabyBox/monitor/app
+# Same session sockets that make `pw-play` work in the terminal.
 Environment=PYTHONUNBUFFERED=1
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
 Environment=XDG_RUNTIME_DIR=/run/user/%U
-Environment=PULSE_RUNTIME_PATH=/run/user/%U/pulse
-# Do not force legacy amixer numid=3 (breaks many Bookworm setups).
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
+Environment=PULSE_SERVER=unix:/run/user/%U/pulse/native
 Environment=BABYBOX_FORCE_HEADPHONES=0
 ExecStart=/home/admin/BabyBox/monitor/.venv/bin/python /home/admin/BabyBox/monitor/app/main.py
 Restart=always
