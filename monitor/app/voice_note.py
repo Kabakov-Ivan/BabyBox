@@ -1,13 +1,15 @@
 """One-shot voice notes from the web panel → Pi speakers + OLED mic icon.
 
-Chrome MediaRecorder usually sends audio/webm;opus. Prefer ffmpeg→wav, then the
-same PipeWire path that already works for lullabies (pw-play).
+systemd often cannot use PipeWire ("Узел выключен" / Connection refused).
+After ffmpeg→wav we play via ALSA hardware (aplay plughw), which works for
+Mini Jack without a desktop PipeWire session.
 """
 
 from __future__ import annotations
 
 import logging
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -47,20 +49,6 @@ def _which(name: str) -> Optional[str]:
     return None
 
 
-def _boost_volume() -> None:
-    env = _session_env()
-    for cmd in (
-        ["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0"],
-        ["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "1.0"],
-        ["pactl", "set-sink-mute", "@DEFAULT_SINK@", "0"],
-        ["pactl", "set-sink-volume", "@DEFAULT_SINK@", "100%"],
-    ):
-        try:
-            subprocess.run(cmd, check=False, capture_output=True, timeout=2, env=env)
-        except Exception:
-            pass
-
-
 def _run(cmd: list[str], timeout: float = 60.0) -> subprocess.CompletedProcess:
     return subprocess.run(
         cmd,
@@ -70,6 +58,67 @@ def _run(cmd: list[str], timeout: float = 60.0) -> subprocess.CompletedProcess:
         timeout=timeout,
         env=_session_env(),
     )
+
+
+def _boost_volume() -> None:
+    # Best-effort; ALSA amixer matters more when PipeWire is down for systemd.
+    for cmd in (
+        ["amixer", "-q", "set", "Master", "100%", "unmute"],
+        ["amixer", "-q", "set", "PCM", "100%", "unmute"],
+        ["amixer", "-q", "set", "Headphone", "100%", "unmute"],
+        ["amixer", "-q", "set", "Speaker", "100%", "unmute"],
+        ["amixer", "cset", "numid=3", "1"],  # legacy Pi jack = headphones
+        ["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0"],
+        ["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "1.0"],
+        ["pactl", "set-sink-mute", "@DEFAULT_SINK@", "0"],
+        ["pactl", "set-sink-volume", "@DEFAULT_SINK@", "100%"],
+    ):
+        try:
+            _run(cmd, timeout=2)
+        except Exception:
+            pass
+
+
+def _alsa_devices() -> list[str]:
+    """Prefer real hardware devices — 'default' often points at dead PipeWire."""
+    devices: list[str] = []
+    forced = os.environ.get("BABYBOX_ALSA_DEVICE", "").strip()
+    if forced:
+        devices.append(forced)
+
+    aplay = _which("aplay")
+    if aplay:
+        try:
+            listed = _run([aplay, "-l"], timeout=3)
+            for match in re.finditer(
+                r"card\s+(\d+):.*?device\s+(\d+):",
+                listed.stdout or "",
+                re.IGNORECASE,
+            ):
+                card, dev = match.group(1), match.group(2)
+                devices.append(f"plughw:{card},{dev}")
+                devices.append(f"hw:{card},{dev}")
+        except Exception:
+            pass
+
+    for name in (
+        "plughw:0,0",
+        "hw:0,0",
+        "plughw:1,0",
+        "hw:1,0",
+        "sysdefault",
+        "default",
+    ):
+        if name not in devices:
+            devices.append(name)
+    # de-dupe keep order
+    seen: set[str] = set()
+    ordered: list[str] = []
+    for item in devices:
+        if item not in seen:
+            seen.add(item)
+            ordered.append(item)
+    return ordered
 
 
 class VoiceNotePlayer:
@@ -162,13 +211,13 @@ class VoiceNotePlayer:
         self._thread.start()
         return True
 
-    def wait_until_started(self, timeout: float = 2.5) -> bool:
+    def wait_until_started(self, timeout: float = 4.0) -> bool:
         deadline = time.time() + timeout
         while time.time() < deadline:
             with self._lock:
                 if self._started and self._playing:
                     return True
-                if self._error and not self._playing:
+                if self._error and not self._playing and not self._started:
                     return False
             time.sleep(0.05)
         with self._lock:
@@ -202,6 +251,8 @@ class VoiceNotePlayer:
                 "1",
                 "-ar",
                 "44100",
+                "-sample_fmt",
+                "s16",
                 "-f",
                 "wav",
                 str(wav),
@@ -217,22 +268,37 @@ class VoiceNotePlayer:
     def _play_cmds(self, wav: Path) -> list[tuple[str, list[str]]]:
         file_s = str(wav.resolve())
         out: list[tuple[str, list[str]]] = []
+        aplay = _which("aplay")
+        # ALSA first — works without PipeWire session (systemd case).
+        if aplay:
+            for device in _alsa_devices():
+                out.append((f"aplay:{device}", [aplay, "-q", "-D", device, file_s]))
+        ffplay = _which("ffplay")
+        if ffplay:
+            for device in _alsa_devices()[:4]:
+                out.append(
+                    (
+                        f"ffplay-alsa:{device}",
+                        [
+                            ffplay,
+                            "-nodisp",
+                            "-autoexit",
+                            "-loglevel",
+                            "error",
+                            "-ao",
+                            "alsa",
+                            "-audio_device",
+                            device,
+                            "-i",
+                            file_s,
+                        ],
+                    )
+                )
+        # PipeWire / Pulse last (works in interactive shell, often dead under systemd).
         for name in ("pw-play", "paplay"):
             bin_path = _which(name)
             if bin_path:
                 out.append((name, [bin_path, file_s]))
-        ffplay = _which("ffplay")
-        if ffplay:
-            out.append(
-                (
-                    "ffplay",
-                    [ffplay, "-nodisp", "-autoexit", "-loglevel", "error", "-i", file_s],
-                )
-            )
-        aplay = _which("aplay")
-        if aplay:
-            out.append(("aplay-default", [aplay, "-q", "-D", "default", file_s]))
-            out.append(("aplay-plughw", [aplay, "-q", "-D", "plughw:0,0", file_s]))
         return out
 
     def _spawn(self, cmd: list[str]) -> subprocess.Popen:
@@ -262,12 +328,15 @@ class VoiceNotePlayer:
                 log.info("Voice wav ready: %s (%s bytes)", wav, wav.stat().st_size)
             except Exception as exc:
                 last_err = f"convert: {exc}"
-                log.warning("Voice convert failed, trying raw file: %s", exc)
-                wav = path
+                log.warning("Voice convert failed: %s", exc)
+                with self._lock:
+                    self._error = last_err
+                    self._playing = False
+                return
 
             cmds = self._play_cmds(wav)
             if not cmds:
-                last_err = "Нет pw-play/paplay/aplay/ffplay"
+                last_err = "Нет aplay/ffplay/pw-play"
             for name, cmd in cmds:
                 log.info("Voice trying %s", " ".join(cmd))
                 try:
@@ -280,7 +349,7 @@ class VoiceNotePlayer:
                     self._backend = name
                     self._playing = True
 
-                time.sleep(0.4)
+                time.sleep(0.35)
                 if proc.poll() is not None:
                     last_err = f"{name} exit {proc.returncode}"
                     log.warning("Voice backend failed fast: %s", last_err)

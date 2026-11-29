@@ -872,8 +872,8 @@ def api_voice():
             error=status.get("voice_error") or "Не удалось запустить голосовое",
             **status,
         ), 500
-    # Wait until a backend really starts (ffmpeg convert + pw-play), not just thread spawn.
-    started = voice_note.wait_until_started(2.8)
+    # Wait until ALSA/PipeWire backend really starts (convert + aplay), not just thread spawn.
+    started = voice_note.wait_until_started(5.0)
     status = voice_note.status()
     if not started:
         return jsonify(
