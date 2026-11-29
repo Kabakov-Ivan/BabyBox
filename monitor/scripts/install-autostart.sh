@@ -30,7 +30,7 @@ if [ ! -x "${APP_DIR}/.venv/bin/python" ]; then
 fi
 
 apt-get update
-apt-get install -y hostapd dnsmasq python3-picamera2 libgpiod2 ffmpeg fonts-dejavu-core alsa-utils
+apt-get install -y hostapd dnsmasq python3-picamera2 libgpiod2 ffmpeg fonts-dejavu-core alsa-utils pulseaudio-utils
 
 # Flask + DHT-11 / OLED libraries inside the app venv
 "${APP_DIR}/.venv/bin/pip" install -r "${APP_DIR}/requirements.txt"

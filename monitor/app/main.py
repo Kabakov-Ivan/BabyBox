@@ -730,11 +730,14 @@ def api_control():
         return jsonify(ok=True, action="light", enabled=nightlight.is_on(), **status)
 
     if action == "lullaby":
-        # Playback on Raspberry Pi Mini Jack (not in the browser).
+        # Playback on Raspberry Pi speakers / Mini Jack (not in the browser).
         filename = data.get("file")
         ok = lullaby.set(enabled, filename if isinstance(filename, str) else None)
+        if enabled and ok:
+            # Let backend probe PipeWire/ALSA before answering the UI.
+            time.sleep(0.6)
         status = lullaby.status()
-        if not ok and enabled:
+        if enabled and (not ok or (not status.get("lullaby") and status.get("lullaby_error"))):
             return jsonify(
                 error=status.get("lullaby_error") or "Не удалось запустить колыбельную на BabyBox",
                 **status,

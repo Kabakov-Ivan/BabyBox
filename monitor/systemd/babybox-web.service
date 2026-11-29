@@ -1,6 +1,6 @@
 [Unit]
 Description=BabyBox web monitor
-After=network.target babybox-boot-wifi.service
+After=network.target babybox-boot-wifi.service sound.target
 Wants=babybox-boot-wifi.service babybox-dht.service babybox-mq135.service
 
 [Service]
@@ -10,7 +10,10 @@ Group=admin
 SupplementaryGroups=audio
 WorkingDirectory=/home/admin/BabyBox/monitor/app
 Environment=PYTHONUNBUFFERED=1
-Environment=BABYBOX_FORCE_HEADPHONES=1
+Environment=XDG_RUNTIME_DIR=/run/user/%U
+Environment=PULSE_RUNTIME_PATH=/run/user/%U/pulse
+# Do not force legacy amixer numid=3 (breaks many Bookworm setups).
+Environment=BABYBOX_FORCE_HEADPHONES=0
 ExecStart=/home/admin/BabyBox/monitor/.venv/bin/python /home/admin/BabyBox/monitor/app/main.py
 Restart=always
 RestartSec=3
