@@ -492,17 +492,23 @@ def api_developer_cooler():
             row = settings_store.load_cooler() or {}
         except OSError:
             row = {}
-        return jsonify(ok=True, saved=bool(row), enabled=cooler.is_on(), cooler=row, **cooler.status())
+        return jsonify(ok=True, saved=bool(row), enabled=cooler.is_on(), saved_row=row, **cooler.status())
 
     data = request.get_json(silent=True) or {}
     enabled = bool(data.get("enabled"))
     if not cooler.set(enabled):
-        return jsonify(ok=False, error=cooler.status().get("cooler_error") or "Не удалось переключить кулер"), 500
+        return jsonify(ok=False, error=cooler.status().get("cooler_error") or "Не удалось переключить кулер", **cooler.status()), 500
     try:
         row = settings_store.save_cooler(enabled)
     except OSError:
-        return jsonify(ok=True, saved=False, enabled=cooler.is_on(), error="Кулер переключён, но состояние не сохранено", **cooler.status())
-    return jsonify(ok=True, saved=True, enabled=row["enabled"], cooler=row, **cooler.status())
+        return jsonify(
+            ok=True,
+            saved=False,
+            enabled=cooler.is_on(),
+            error="Кулер переключён, но состояние не сохранено",
+            **cooler.status(),
+        )
+    return jsonify(ok=True, saved=True, enabled=row["enabled"], saved_row=row, **cooler.status())
 
 
 @app.route("/api/developer/ssh", methods=["GET", "POST", "DELETE"])

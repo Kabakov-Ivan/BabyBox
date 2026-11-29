@@ -36,7 +36,7 @@ class CoolerFan:
     def status(self) -> dict:
         with self._lock:
             return {
-                "cooler": self._on,
+                "cooler_on": self._on,
                 "cooler_gpio_bcm": self.pin,
                 "cooler_ready": self._ready,
                 "cooler_error": self._error,
