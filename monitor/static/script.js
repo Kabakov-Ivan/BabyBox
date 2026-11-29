@@ -604,7 +604,6 @@ $('#cameraVolume')?.addEventListener('input', event => {
 /* —— Голосовое сообщение родителю → динамики BabyBox —— */
 const voiceCompose = $('#voiceCompose');
 const voiceTimerEl = $('#voiceTimer');
-const voiceStatusEl = $('#voiceStatus');
 const voiceMeter = $('#voiceMeter');
 const voicePauseBtn = $('#voicePauseBtn');
 const voicePreviewBtn = $('#voicePreviewBtn');
@@ -782,13 +781,6 @@ function setVoiceUi(state) {
   }
   if (voicePreviewBtn) voicePreviewBtn.hidden = state !== 'ready';
   if (voiceSendBtn) voiceSendBtn.hidden = state !== 'ready';
-  if (voiceStatusEl) {
-    voiceStatusEl.textContent = ({
-      recording: 'Запись…',
-      ready: 'Прослушайте или отправьте',
-      idle: '',
-    })[state] || '';
-  }
 }
 
 function clearVoiceBlob() {
@@ -935,7 +927,6 @@ async function sendVoiceNote() {
     return;
   }
   voiceSending = true;
-  if (voiceStatusEl) voiceStatusEl.textContent = 'Отправка на BabyBox…';
   if (voiceSendBtn) voiceSendBtn.disabled = true;
   try {
     const ext = voiceMime.includes('mp4') ? 'm4a' : voiceMime.includes('ogg') ? 'ogg' : 'webm';
@@ -949,7 +940,6 @@ async function sendVoiceNote() {
     await resetVoiceCompose();
   } catch (error) {
     showToast(error.message || 'Не удалось отправить голосовое.');
-    if (voiceStatusEl) voiceStatusEl.textContent = 'Ошибка отправки';
   } finally {
     voiceSending = false;
     if (voiceSendBtn) voiceSendBtn.disabled = false;

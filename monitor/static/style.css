@@ -693,16 +693,7 @@ h1, h2, h3, p { margin-top: 0; }
   background: transparent;
 }
 .voice-compose.is-ready .voice-meter { opacity: .4; }
-.voice-status {
-  color: #a8a8a8;
-  font-size: 12px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 140px;
-}
 @media (max-width: 720px) {
-  .voice-status { display: none; }
   .voice-meter { width: min(100px, 30vw); max-width: 100px; }
 }
 .voice-compose-actions {
@@ -759,7 +750,6 @@ body[data-theme="light"] .voice-compose {
   color: #1a1a1a;
 }
 body[data-theme="light"] .voice-compose-main strong { color: #1a1a1a; }
-body[data-theme="light"] .voice-status { color: #666; }
 body[data-theme="light"] .voice-btn {
   background: #f3f3f3;
   border-color: var(--border);
