@@ -1,13 +1,12 @@
-"""CPU cooling fan via MOSFET on BCM GPIO18.
+"""CPU cooling fan via MOSFET on BCM GPIO18 (physical pin 12).
 
-Wiring (AMP-X015 / similar N-MOSFET):
-  Fan red  → +5V
-  Fan black → Drain
-  Source   → GND
-  Gate     → GPIO18 via 220Ω
-  Gate–GND → 10kΩ pull-down
+Wiring (AMP-X015 / 3-pin N-MOSFET module):
+  1 Gate  → BCM GPIO18 / phys pin 12  (через 220Ω, если модуль без него)
+  2 Drain → минус (чёрный) кулера
+  3 Source → GND Raspberry Pi
+  Плюс (красный) кулера → +5V (phys pin 2 или 4)
 
-Active-high: GPIO high opens the MOSFET → fan ON.
+Active-high: GPIO high → MOSFET открыт → кулер ON.
 """
 
 from __future__ import annotations
@@ -32,6 +31,7 @@ class CoolerFan:
         self._on = False
         self._ready = False
         self._error: Optional[str] = None
+        self._last_pinctrl: Optional[str] = None
 
     def status(self) -> dict:
         with self._lock:
@@ -40,6 +40,7 @@ class CoolerFan:
                 "cooler_gpio_bcm": self.pin,
                 "cooler_ready": self._ready,
                 "cooler_error": self._error,
+                "cooler_pinctrl": self._last_pinctrl,
             }
 
     def is_on(self) -> bool:
@@ -54,24 +55,36 @@ class CoolerFan:
             timeout=0.8,
         )
 
-    def _ensure(self) -> None:
-        if self._ready:
-            return
-        # Output low first so the fan stays off until explicitly enabled.
-        self._pinctrl("set", str(self.pin), "op", "dl")
-        self._ready = True
-        self._error = None
-        log.info("Cooler fan ready on BCM GPIO %s", self.pin)
+    @staticmethod
+    def _parse_level(out: str) -> Optional[int]:
+        match = re.search(r"level=(\d)", out)
+        if match:
+            return int(match.group(1))
+        if re.search(r"\|\s*hi\b", out, re.IGNORECASE):
+            return 1
+        if re.search(r"\|\s*lo\b", out, re.IGNORECASE):
+            return 0
+        return None
 
     def set(self, on: bool) -> bool:
         with self._lock:
             try:
-                self._ensure()
                 drive_high = on if FAN_ACTIVE_HIGH else (not on)
-                self._pinctrl("set", str(self.pin), "op", "dh" if drive_high else "dl")
+                # op = output, pn = no pull, dh/dl = drive high/low
+                self._pinctrl("set", str(self.pin), "op", "pn", "dh" if drive_high else "dl")
+                got = self._pinctrl("get", str(self.pin)).strip()
+                self._last_pinctrl = got
+                level = self._parse_level(got)
+                self._ready = True
                 self._on = bool(on)
                 self._error = None
-                log.info("Cooler fan %s", "ON" if self._on else "OFF")
+                if level is not None:
+                    expected = 1 if drive_high else 0
+                    if level != expected:
+                        self._error = f"GPIO{self.pin} не переключился (pinctrl: {got})"
+                        log.warning(self._error)
+                        return False
+                log.info("Cooler fan %s (%s)", "ON" if self._on else "OFF", got)
                 return True
             except FileNotFoundError:
                 self._error = "pinctrl not found (sudo apt install raspi-utils)"
@@ -84,20 +97,14 @@ class CoolerFan:
 
     def read(self) -> Optional[bool]:
         try:
-            self._ensure()
             out = self._pinctrl("get", str(self.pin))
-            match = re.search(r"level=(\d)", out)
-            if match:
-                level = int(match.group(1))
-            elif re.search(r"\|\s*hi\b", out, re.IGNORECASE):
-                level = 1
-            elif re.search(r"\|\s*lo\b", out, re.IGNORECASE):
-                level = 0
-            else:
+            level = self._parse_level(out)
+            if level is None:
                 return None
             on = bool(level) if FAN_ACTIVE_HIGH else (not bool(level))
             with self._lock:
                 self._on = on
+                self._last_pinctrl = out.strip()
                 self._error = None
             return on
         except Exception as exc:

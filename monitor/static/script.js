@@ -1858,17 +1858,25 @@ async function loadDeveloperSystem() {
     const vncBtn = $('#developerVncBtn');
     if (vncBtn && developerVncUrl) vncBtn.setAttribute('href', developerVncUrl);
     if (data.ssh) setDeveloperSshConnected(!!data.ssh.connected);
-    if (typeof data.cooler_on === 'boolean') applyCoolerState(data.cooler_on);
-    else if (typeof data.cooler === 'boolean') applyCoolerState(data.cooler);
+    if (typeof data.cooler_on === 'boolean') applyCoolerState(data.cooler_on, data);
+    else if (typeof data.cooler === 'boolean') applyCoolerState(data.cooler, data);
   } catch (error) {
     $('#developerCpuTempNote').textContent = error.message || 'Ошибка чтения';
   }
 }
 
-function applyCoolerState(enabled) {
+function applyCoolerState(enabled, meta = {}) {
   const btn = $('#developerCoolerBtn');
   if (!btn) return;
   btn.setAttribute('aria-checked', String(!!enabled));
+  const status = $('#developerCoolerStatus');
+  if (!status) return;
+  const gpio = meta.cooler_gpio_bcm ?? 18;
+  const pinInfo = meta.cooler_pinctrl ? ` · ${meta.cooler_pinctrl}` : '';
+  const err = meta.cooler_error || meta.error;
+  status.textContent = err
+    ? `GPIO${gpio}: ошибка — ${err}`
+    : `GPIO${gpio}: ${enabled ? 'HIGH (должен крутиться)' : 'LOW (стоп)'}${pinInfo}`;
 }
 
 async function setCoolerEnabled(enabled) {
@@ -1883,10 +1891,15 @@ async function setCoolerEnabled(enabled) {
     if (!response.ok || !data.ok) {
       throw new Error(data.error || data.cooler_error || 'Кулер не переключился');
     }
-    if (typeof data.enabled === 'boolean') applyCoolerState(data.enabled);
-    else if (typeof data.cooler_on === 'boolean') applyCoolerState(data.cooler_on);
+    const on = typeof data.enabled === 'boolean' ? data.enabled
+      : typeof data.cooler_on === 'boolean' ? data.cooler_on
+      : enabled;
+    applyCoolerState(on, data);
+    if (on && !data.cooler_error) {
+      showToast('GPIO включён. Если кулер молчит — проверь +5V и пин 12.');
+    }
   } catch (error) {
-    applyCoolerState(!enabled);
+    applyCoolerState(!enabled, { error: error.message });
     showToast(error.message || 'Не удалось управлять кулером.');
   }
 }

@@ -1505,6 +1505,14 @@ body[data-theme="light"] .developer-shutdown-btn {
   border-color: #f3c2c9;
   color: #d9485f;
 }
+.developer-cooler-status {
+  display: block;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+  word-break: break-word;
+}
 .developer-remote {
   margin-top: 0;
   gap: 14px;
