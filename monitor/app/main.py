@@ -35,7 +35,7 @@ try:
 except Exception:
     pass
 
-# Cooler fan (MOSFET on GPIO18) — restore last state if saved.
+# Cooler fan (MOSFET on GPIO21) — restore last state if saved.
 try:
     _cooler_row = settings_store.load_cooler() or {}
     if "active_high" in _cooler_row:

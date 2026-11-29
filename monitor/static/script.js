@@ -1873,7 +1873,7 @@ function applyCoolerState(enabled, meta = {}) {
   if (typeof meta.cooler_active_high === 'boolean') coolerActiveHigh = meta.cooler_active_high;
   const status = $('#developerCoolerStatus');
   if (!status) return;
-  const gpio = meta.cooler_gpio_bcm ?? 18;
+  const gpio = meta.cooler_gpio_bcm ?? 21;
   const drive = enabled
     ? (coolerActiveHigh ? 'HIGH' : 'LOW')
     : (coolerActiveHigh ? 'LOW' : 'HIGH');

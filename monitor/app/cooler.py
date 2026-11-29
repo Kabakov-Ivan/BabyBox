@@ -1,7 +1,7 @@
-"""CPU cooling fan via MOSFET on BCM GPIO18 (physical pin 12).
+"""CPU cooling fan via MOSFET on BCM GPIO21 (physical pin 40).
 
 Wiring (AMP-X015 / 3-pin N-MOSFET module):
-  1 Gate  → BCM GPIO18 / phys pin 12  (через 220Ω, если модуль без него)
+  1 Gate  → BCM GPIO21 / phys pin 40  (через 220Ω, если модуль без него)
   2 Drain → минус (чёрный) кулера
   3 Source → GND Raspberry Pi
   Плюс (красный) кулера → +5V (phys pin 2 или 4)
@@ -20,7 +20,7 @@ from typing import Optional
 
 log = logging.getLogger(__name__)
 
-FAN_BCM = int(os.environ.get("COOLER_BCM", "18"))
+FAN_BCM = int(os.environ.get("COOLER_BCM", "21"))
 FAN_ACTIVE_HIGH = os.environ.get("COOLER_ACTIVE_HIGH", "1") != "0"
 
 
