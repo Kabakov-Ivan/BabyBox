@@ -563,6 +563,7 @@ h1, h2, h3, p { margin-top: 0; }
   display: flex;
   align-items: center;
   gap: 10px;
+  transition: opacity .22s ease, transform .28s ease;
 }
 .camera-audio {
   margin-left: auto;
@@ -607,41 +608,62 @@ h1, h2, h3, p { margin-top: 0; }
   color: #7fe5be;
   box-shadow: 0 0 16px rgb(47 184 130 / 28%);
 }
+.camera-stage.is-voice-open .camera-controls {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(12px);
+}
 .voice-compose {
   position: absolute;
-  z-index: 6;
+  z-index: 7;
   left: 12px;
   right: 12px;
-  bottom: 58px;
+  bottom: 12px;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  padding: 0;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 16px;
+  background: rgb(8 14 24 / 92%);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 14px 34px rgb(0 0 0 / 32%);
+  overflow: hidden;
+  opacity: 0;
+  transform: translateX(-28px) scaleX(.92);
+  transform-origin: left center;
+  pointer-events: none;
+  transition: opacity .28s ease, transform .34s cubic-bezier(.2,.8,.2,1);
+}
+.voice-compose.is-open {
+  opacity: 1;
+  transform: translateX(0) scaleX(1);
+  pointer-events: auto;
+}
+.voice-compose[hidden] { display: none !important; }
+.voice-compose-inner {
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 12px;
-  border: 1px solid rgb(255 255 255 / 12%);
-  border-radius: 14px;
-  background: rgb(8 14 24 / 88%);
-  backdrop-filter: blur(10px);
-  box-shadow: 0 12px 30px rgb(0 0 0 / 28%);
+  padding: 8px 10px 8px 14px;
 }
-.voice-compose[hidden] { display: none !important; }
 .voice-compose-main {
   display: flex;
   align-items: center;
   gap: 10px;
   min-width: 0;
+  flex: 1;
 }
 .voice-dot {
   width: 10px;
   height: 10px;
+  flex: 0 0 auto;
   border-radius: 50%;
   background: #ff5d5d;
   box-shadow: 0 0 0 0 rgb(255 93 93 / 45%);
   animation: voice-pulse 1.2s ease-in-out infinite;
-}
-.voice-compose.is-paused .voice-dot {
-  background: #f0b35a;
-  animation: none;
 }
 .voice-compose.is-ready .voice-dot {
   background: #2bd89a;
@@ -652,16 +674,27 @@ h1, h2, h3, p { margin-top: 0; }
   50% { box-shadow: 0 0 0 8px rgb(255 93 93 / 0%); }
 }
 .voice-compose-main strong {
+  flex: 0 0 auto;
   font-size: 16px;
   font-variant-numeric: tabular-nums;
   letter-spacing: -.02em;
 }
+.voice-meter {
+  width: min(160px, 28vw);
+  height: 28px;
+  flex: 1 1 auto;
+  max-width: 180px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 4%);
+}
+.voice-compose.is-ready .voice-meter { opacity: .35; }
 .voice-status {
   color: #9aa9bf;
   font-size: 12px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  max-width: 160px;
 }
 .voice-compose-actions {
   display: flex;
@@ -670,35 +703,57 @@ h1, h2, h3, p { margin-top: 0; }
   flex: 0 0 auto;
 }
 .voice-btn {
-  width: 36px;
-  height: 36px;
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
   border: 1px solid rgb(255 255 255 / 12%);
   border-radius: 999px;
-  background: rgb(255 255 255 / 6%);
+  background: rgb(255 255 255 / 7%);
   color: #edf3ff;
-  font-size: 14px;
-  line-height: 1;
   cursor: pointer;
+  transition: background .18s, transform .18s, border-color .18s;
 }
-.voice-btn:hover { background: rgb(255 255 255 / 12%); }
+.voice-btn svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.voice-btn:hover { background: rgb(255 255 255 / 14%); transform: translateY(-1px); }
 .voice-btn[hidden] { display: none !important; }
 .voice-btn.voice-send {
   background: #1f8a62;
   border-color: #2bd89a;
   color: #e8fff5;
+  box-shadow: 0 0 16px rgb(43 216 154 / 22%);
 }
-.voice-btn.voice-cancel { color: #ffb4b4; }
+.voice-btn.voice-send:hover { background: #24986c; }
+.voice-btn.voice-send svg { fill: currentColor; stroke: none; }
+.voice-btn.voice-cancel { color: #ffb4b4; border-color: rgb(255 140 140 / 28%); }
+.voice-btn#voicePreviewBtn svg { fill: currentColor; stroke: none; }
+.voice-btn#voicePauseBtn svg { fill: currentColor; stroke: none; }
 body[data-theme="light"] .voice-compose {
-  background: rgb(255 255 255 / 92%);
+  background: rgb(255 255 255 / 94%);
   border-color: var(--border);
   color: #1a1a1a;
 }
 body[data-theme="light"] .voice-status { color: #5d6f86; }
+body[data-theme="light"] .voice-meter { background: #eef2f6; }
 body[data-theme="light"] .voice-btn {
   background: #eef2f6;
   border-color: var(--border);
   color: #1a1a1a;
 }
+body[data-theme="light"] .voice-btn.voice-send {
+  background: #1f8a62;
+  border-color: #2bd89a;
+  color: #fff;
+}
+body[data-theme="light"] .voice-btn.voice-cancel { color: #c44a4a; }
 
 .round-control {
   width: 44px;

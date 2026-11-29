@@ -73,16 +73,27 @@
           <div class="stream-error" id="streamError" hidden>Не удалось получить видеопоток с камеры.</div>
           <div class="camera-overlay"><span id="streamClock">--:--</span></div>
           <div class="voice-compose" id="voiceCompose" hidden>
-            <div class="voice-compose-main">
-              <span class="voice-dot" id="voiceDot" aria-hidden="true"></span>
-              <strong id="voiceTimer">0:00</strong>
-              <span class="voice-status" id="voiceStatus">Запись…</span>
-            </div>
-            <div class="voice-compose-actions">
-              <button class="voice-btn" id="voicePauseBtn" type="button" title="Пауза">⏸</button>
-              <button class="voice-btn" id="voicePreviewBtn" type="button" title="Прослушать" hidden>▶</button>
-              <button class="voice-btn voice-send" id="voiceSendBtn" type="button" title="Отправить на BabyBox" hidden>✈</button>
-              <button class="voice-btn voice-cancel" id="voiceCancelBtn" type="button" title="Отмена">✕</button>
+            <div class="voice-compose-inner">
+              <div class="voice-compose-main">
+                <span class="voice-dot" id="voiceDot" aria-hidden="true"></span>
+                <strong id="voiceTimer">0:00</strong>
+                <canvas class="voice-meter" id="voiceMeter" width="160" height="32" aria-hidden="true"></canvas>
+                <span class="voice-status" id="voiceStatus">Запись…</span>
+              </div>
+              <div class="voice-compose-actions">
+                <button class="voice-btn" id="voicePauseBtn" type="button" title="Стоп" aria-label="Остановить запись">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="2.2"/></svg>
+                </button>
+                <button class="voice-btn" id="voicePreviewBtn" type="button" title="Прослушать" aria-label="Прослушать" hidden>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.2 5.8v12.4L19 12 8.2 5.8Z"/></svg>
+                </button>
+                <button class="voice-btn voice-send" id="voiceSendBtn" type="button" title="Отправить на BabyBox" aria-label="Отправить" hidden>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.05 11.35 20.7 3.5a1 1 0 0 1 1.32 1.22L15.05 20.9a1.05 1.05 0 0 1-1.92.02l-2.35-6.4-6.4-2.35a1.05 1.05 0 0 1-.33-1.82Z"/></svg>
+                </button>
+                <button class="voice-btn voice-cancel" id="voiceCancelBtn" type="button" title="Удалить" aria-label="Удалить">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M9.5 7V5.8A1.8 1.8 0 0 1 11.3 4h1.4A1.8 1.8 0 0 1 14.5 5.8V7m-.8 0 .6 11.2a1.6 1.6 0 0 1-1.6 1.7H9.3a1.6 1.6 0 0 1-1.6-1.7L8.3 7"/><path d="M10 11v5.5M14 11v5.5"/></svg>
+                </button>
+              </div>
             </div>
             <audio id="voicePreviewAudio" preload="none" hidden></audio>
           </div>
