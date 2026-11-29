@@ -806,14 +806,17 @@ h1, h2, h3, p { margin-top: 0; }
   cursor: not-allowed;
   transform: none;
 }
-.control-alarm .control-icon { color: #f0b35a; }
 .control-alarm[aria-pressed="true"] {
-  border-color: #c9923d;
-  background: linear-gradient(160deg, #4a3214 0%, #24180c 72%);
-  box-shadow: 0 0 0 1px rgb(240 179 90 / 18%), 0 12px 28px rgb(180 110 30 / 12%);
+  border-color: #c99245;
+  background: linear-gradient(160deg, #3a2b18 0%, #1c2436 70%);
+  box-shadow: 0 0 0 1px rgb(240 179 90 / 18%), 0 12px 28px rgb(240 179 90 / 12%);
 }
-.control-alarm[aria-pressed="true"] .control-icon { color: #ffd089; }
-.control-alarm[aria-pressed="true"] small { color: #ffd7a8; }
+.control-alarm[aria-pressed="true"] .control-icon {
+  background: #4a3518;
+  color: var(--amber);
+  box-shadow: 0 0 18px rgb(240 179 90 / 35%);
+}
+.control-alarm[aria-pressed="true"] small { color: #ffd79a; }
 
 .alarm-setup-dialog {
   border: 0;
@@ -2033,7 +2036,8 @@ body[data-theme="light"] .sensor-state {
   background: #e6edf4;
   color: #5d6f86;
 }
-body[data-theme="light"] .control-nightlight[aria-pressed="true"] {
+body[data-theme="light"] .control-nightlight[aria-pressed="true"],
+body[data-theme="light"] .control-alarm[aria-pressed="true"] {
   background: linear-gradient(160deg, #fff4e2 0%, #fff 70%);
 }
 body[data-theme="light"] .control-lullaby[aria-pressed="true"] {
@@ -2095,12 +2099,14 @@ body[data-palette="graphite"] .empty-state > span,
 body[data-palette="graphite"] .recording-item a,
 body[data-palette="graphite"] .text-button { color: #c2c8d0; }
 
-body[data-palette="graphite"] .control-nightlight[aria-pressed="true"] {
+body[data-palette="graphite"] .control-nightlight[aria-pressed="true"],
+body[data-palette="graphite"] .control-alarm[aria-pressed="true"] {
   border-color: #b8894a;
   background: linear-gradient(160deg, #3a2b18 0%, #1a1e23 70%);
   box-shadow: 0 0 0 1px rgb(240 179 90 / 16%), 0 12px 28px rgb(0 0 0 / 22%);
 }
-body[data-palette="graphite"] .control-nightlight[aria-pressed="true"] .control-icon {
+body[data-palette="graphite"] .control-nightlight[aria-pressed="true"] .control-icon,
+body[data-palette="graphite"] .control-alarm[aria-pressed="true"] .control-icon {
   background: #4a3518;
   color: var(--amber);
   box-shadow: 0 0 18px rgb(240 179 90 / 28%);

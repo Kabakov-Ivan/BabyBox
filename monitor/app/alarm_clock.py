@@ -125,27 +125,8 @@ class AlarmClock:
         return self.status()
 
     def dismiss(self) -> dict[str, Any]:
-        today = datetime.now().astimezone().date().isoformat()
-        with self._lock:
-            hour = self._hour if self._hour is not None else 0
-            minute = self._minute if self._minute is not None else 0
-            enabled = self._enabled
-            self._snooze_until = None
-            self._last_fired_date = today
-            self._stop_ringing_locked()
-        if enabled:
-            try:
-                import settings_store
-
-                settings_store.save_alarm_clock(
-                    enabled=True,
-                    hour=hour,
-                    minute=minute,
-                    last_fired_date=today,
-                )
-            except Exception as exc:
-                log.warning("Could not persist alarm dismiss: %s", exc)
-        return self.status()
+        """Stop ringing and remove the scheduled alarm entirely."""
+        return self.delete_alarm()
 
     def snooze(self, minutes: int = SNOOZE_MINUTES) -> dict[str, Any]:
         until = time.time() + max(1, int(minutes)) * 60

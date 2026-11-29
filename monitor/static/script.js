@@ -1717,7 +1717,8 @@ $('#alarmDismissBtn')?.addEventListener('click', async () => {
     await postAlarmAction({ action: 'dismiss' });
     alarmRingUiHidden = false;
     hideAlarmRingModal();
-    addEvent('Будильник отключён', 'Сигнал остановлен на BabyBox');
+    showToast('Будильник отключён');
+    addEvent('Будильник отключён', 'Сигнал остановлен, будильник снят');
   } catch (error) {
     showToast(error.message || 'Не удалось отключить будильник.');
   }
