@@ -866,10 +866,18 @@ def api_voice():
     except OSError:
         return jsonify(error="Не удалось сохранить голосовое на BabyBox"), 503
     ok = voice_note.play_file(path)
-    status = voice_note.status()
     if not ok:
+        status = voice_note.status()
         return jsonify(
-            error=status.get("voice_error") or "Не удалось воспроизвести голосовое",
+            error=status.get("voice_error") or "Не удалось запустить голосовое",
+            **status,
+        ), 500
+    # Wait until a backend really starts (ffmpeg convert + pw-play), not just thread spawn.
+    started = voice_note.wait_until_started(2.8)
+    status = voice_note.status()
+    if not started:
+        return jsonify(
+            error=status.get("voice_error") or "Голосовое не заиграло на динамиках BabyBox",
             **status,
         ), 500
     _oled_safe("set_voice", True)

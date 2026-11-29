@@ -1,4 +1,8 @@
-"""One-shot voice notes from the web panel → Pi speakers + OLED mic icon."""
+"""One-shot voice notes from the web panel → Pi speakers + OLED mic icon.
+
+Chrome MediaRecorder usually sends audio/webm;opus. Prefer ffmpeg→wav, then the
+same PipeWire path that already works for lullabies (pw-play).
+"""
 
 from __future__ import annotations
 
@@ -57,21 +61,36 @@ def _boost_volume() -> None:
             pass
 
 
+def _run(cmd: list[str], timeout: float = 60.0) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        cmd,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        env=_session_env(),
+    )
+
+
 class VoiceNotePlayer:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._proc: Optional[subprocess.Popen] = None
         self._thread: Optional[threading.Thread] = None
         self._playing = False
+        self._started = False
         self._error: Optional[str] = None
         self._file: Optional[str] = None
+        self._backend: Optional[str] = None
 
     def status(self) -> dict:
         with self._lock:
             return {
                 "voice_playing": self._playing,
+                "voice_started": self._started,
                 "voice_file": self._file,
                 "voice_error": self._error,
+                "voice_backend": self._backend,
             }
 
     def is_playing(self) -> bool:
@@ -103,15 +122,16 @@ class VoiceNotePlayer:
         stamp = int(time.time() * 1000)
         path = VOICE_DIR / f"voice-{stamp}{suffix}"
         path.write_bytes(data)
+        log.info("Voice saved %s (%s bytes)", path, len(data))
         return path
 
     def play_file(self, path: Path) -> bool:
         if not path.is_file() or path.stat().st_size < 32:
             with self._lock:
                 self._error = "Пустой голосовой файл"
+                self._started = False
             return False
         self.stop()
-        # Free the speakers from other players.
         try:
             from lullaby_player import lullaby
 
@@ -130,6 +150,8 @@ class VoiceNotePlayer:
             self._file = path.name
             self._error = None
             self._playing = True
+            self._started = False
+            self._backend = None
 
         self._thread = threading.Thread(
             target=self._play_once,
@@ -139,6 +161,18 @@ class VoiceNotePlayer:
         )
         self._thread.start()
         return True
+
+    def wait_until_started(self, timeout: float = 2.5) -> bool:
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            with self._lock:
+                if self._started and self._playing:
+                    return True
+                if self._error and not self._playing:
+                    return False
+            time.sleep(0.05)
+        with self._lock:
+            return bool(self._started and self._playing)
 
     def _set_oled(self, enabled: bool) -> None:
         try:
@@ -151,8 +185,37 @@ class VoiceNotePlayer:
         except Exception:
             pass
 
-    def _cmds(self, path: Path) -> list[tuple[str, list[str]]]:
-        file_s = str(path.resolve())
+    def _to_wav(self, path: Path) -> Path:
+        if path.suffix.lower() == ".wav":
+            return path
+        ffmpeg = _which("ffmpeg")
+        if not ffmpeg:
+            raise FileNotFoundError("ffmpeg не найден (sudo apt install ffmpeg)")
+        wav = path.with_suffix(".wav")
+        result = _run(
+            [
+                ffmpeg,
+                "-y",
+                "-i",
+                str(path),
+                "-ac",
+                "1",
+                "-ar",
+                "44100",
+                "-f",
+                "wav",
+                str(wav),
+            ],
+            timeout=45,
+        )
+        if result.returncode != 0 or not wav.is_file() or wav.stat().st_size < 44:
+            raise RuntimeError(
+                (result.stderr or result.stdout or "ffmpeg convert failed")[-400:]
+            )
+        return wav
+
+    def _play_cmds(self, wav: Path) -> list[tuple[str, list[str]]]:
+        file_s = str(wav.resolve())
         out: list[tuple[str, list[str]]] = []
         for name in ("pw-play", "paplay"):
             bin_path = _which(name)
@@ -166,16 +229,10 @@ class VoiceNotePlayer:
                     [ffplay, "-nodisp", "-autoexit", "-loglevel", "error", "-i", file_s],
                 )
             )
-        # Convert exotic containers via ffmpeg → wav, then aplay/pw-play.
-        ffmpeg = _which("ffmpeg")
-        if ffmpeg and path.suffix.lower() in {".webm", ".ogg", ".m4a", ".mp4", ".opus"}:
-            wav = path.with_suffix(".wav")
-            out.append(
-                (
-                    "ffmpeg+pw-play",
-                    [ffmpeg, "-y", "-i", file_s, "-ac", "1", "-ar", "44100", str(wav)],
-                )
-            )
+        aplay = _which("aplay")
+        if aplay:
+            out.append(("aplay-default", [aplay, "-q", "-D", "default", file_s]))
+            out.append(("aplay-plughw", [aplay, "-q", "-D", "plughw:0,0", file_s]))
         return out
 
     def _spawn(self, cmd: list[str]) -> subprocess.Popen:
@@ -194,34 +251,24 @@ class VoiceNotePlayer:
         _boost_volume()
         self._set_oled(True)
         ok = False
-        last_err = None
-        converted: Optional[Path] = None
+        last_err: Optional[str] = None
+        wav: Optional[Path] = None
+        converted = False
 
         try:
-            for name, cmd in self._cmds(path):
-                if name.startswith("ffmpeg+"):
-                    # First convert, then play wav with pw-play/paplay/aplay.
-                    try:
-                        proc = self._spawn(cmd)
-                        rc = proc.wait(timeout=30)
-                    except Exception as exc:
-                        last_err = f"{name}: {exc}"
-                        continue
-                    wav = path.with_suffix(".wav")
-                    if rc != 0 or not wav.is_file():
-                        last_err = f"{name} convert failed rc={rc}"
-                        continue
-                    converted = wav
-                    play_bin = _which("pw-play") or _which("paplay") or _which("aplay")
-                    if not play_bin:
-                        last_err = "нет плеера после ffmpeg"
-                        continue
-                    play_cmd = [play_bin, str(wav)]
-                    if Path(play_bin).name == "aplay":
-                        play_cmd = [play_bin, "-q", str(wav)]
-                    name = f"{name.split('+')[0]}+play"
-                    cmd = play_cmd
+            try:
+                wav = self._to_wav(path)
+                converted = wav != path
+                log.info("Voice wav ready: %s (%s bytes)", wav, wav.stat().st_size)
+            except Exception as exc:
+                last_err = f"convert: {exc}"
+                log.warning("Voice convert failed, trying raw file: %s", exc)
+                wav = path
 
+            cmds = self._play_cmds(wav)
+            if not cmds:
+                last_err = "Нет pw-play/paplay/aplay/ffplay"
+            for name, cmd in cmds:
                 log.info("Voice trying %s", " ".join(cmd))
                 try:
                     proc = self._spawn(cmd)
@@ -230,32 +277,46 @@ class VoiceNotePlayer:
                     continue
                 with self._lock:
                     self._proc = proc
+                    self._backend = name
                     self._playing = True
-                time.sleep(0.35)
+
+                time.sleep(0.4)
                 if proc.poll() is not None:
                     last_err = f"{name} exit {proc.returncode}"
+                    log.warning("Voice backend failed fast: %s", last_err)
                     continue
+
+                with self._lock:
+                    self._started = True
+                    self._error = None
+
                 while proc.poll() is None:
-                    time.sleep(0.2)
+                    time.sleep(0.15)
                 if (proc.returncode or 0) == 0:
                     ok = True
                     break
                 last_err = f"{name} ended {proc.returncode}"
+                with self._lock:
+                    self._started = False
         finally:
             with self._lock:
                 self._playing = False
                 self._proc = None
                 if not ok:
                     self._error = last_err or "Не удалось воспроизвести голосовое"
+                    self._started = False
             self._set_oled(False)
-            for victim in {path, converted}:
+            victims = {path}
+            if converted and wav is not None:
+                victims.add(wav)
+            for victim in victims:
                 if victim and victim.exists():
                     try:
                         victim.unlink()
                     except OSError:
                         pass
             if ok:
-                log.info("Voice note finished")
+                log.info("Voice note finished (%s)", self._backend)
             else:
                 log.warning("Voice note failed: %s", last_err)
 

@@ -728,7 +728,11 @@ function finalizeVoiceBlob() {
 
 async function startVoiceRecording() {
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-    showToast('Запись голоса недоступна в этом браузере.');
+    showToast(
+      !window.isSecureContext
+        ? `Chrome блокирует микрофон на http://. В chrome://flags добавь ${location.origin} в Insecure origins treated as secure.`
+        : 'Запись голоса недоступна в этом браузере.'
+    );
     return;
   }
   const mime = pickVoiceMime();
@@ -808,8 +812,12 @@ async function previewVoiceNote() {
 async function sendVoiceNote() {
   if (voiceSending) return;
   if (voiceRecorder && voiceRecorder.state !== 'inactive') {
-    try { voiceRecorder.stop(); } catch { /* ignore */ }
-    await new Promise(resolve => setTimeout(resolve, 120));
+    await new Promise(resolve => {
+      const done = () => resolve();
+      voiceRecorder.addEventListener('stop', done, { once: true });
+      try { voiceRecorder.stop(); } catch { done(); }
+      setTimeout(done, 800);
+    });
   }
   if (!voiceBlob && voiceChunks.length) finalizeVoiceBlob();
   if (!voiceBlob || voiceBlob.size < 64) {
@@ -817,7 +825,7 @@ async function sendVoiceNote() {
     return;
   }
   voiceSending = true;
-  if (voiceStatusEl) voiceStatusEl.textContent = 'Отправка…';
+  if (voiceStatusEl) voiceStatusEl.textContent = 'Отправка на BabyBox…';
   if (voiceSendBtn) voiceSendBtn.disabled = true;
   try {
     const ext = voiceMime.includes('mp4') ? 'm4a' : voiceMime.includes('ogg') ? 'ogg' : 'webm';
@@ -826,7 +834,7 @@ async function sendVoiceNote() {
     const response = await fetch(voiceEndpoint(), { method: 'POST', body: form });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || data.voice_error || `HTTP ${response.status}`);
-    showToast('Голосовое отправлено на BabyBox');
+    showToast('Голосовое играет на BabyBox');
     addEvent('Голосовое сообщение', 'Воспроизведение на динамиках BabyBox', 'green');
     await resetVoiceCompose();
   } catch (error) {
