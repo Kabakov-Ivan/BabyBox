@@ -713,34 +713,39 @@ h1, h2, h3, p { margin-top: 0; }
   height: 100%;
 }
 .voice-btn {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   display: grid;
   place-items: center;
-  border: 0;
+  border: 1px solid rgb(255 255 255 / 12%);
   border-radius: 10px;
-  background: transparent;
+  background: rgb(40 40 42 / 95%);
   color: #ececec;
   cursor: pointer;
-  transition: background .18s, transform .18s, color .18s;
+  transition: background .18s, transform .18s, border-color .18s;
 }
 .voice-btn svg {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.voice-btn:hover { background: rgb(255 255 255 / 8%); transform: translateY(-1px); }
+.voice-btn:hover { background: #4a4a4c; transform: translateY(-1px); }
 .voice-btn[hidden] { display: none !important; }
 .voice-btn.voice-send {
   color: #7fe5be;
+  border-color: rgb(94 207 154 / 35%);
+  background: #1a2e26;
 }
-.voice-btn.voice-send:hover { background: #15382f; }
-.voice-btn.voice-cancel { color: #ffb4b4; }
-.voice-btn.voice-cancel:hover { background: rgb(255 93 93 / 12%); }
+.voice-btn.voice-send:hover { background: #214034; }
+.voice-btn.voice-cancel {
+  color: #ffb4b4;
+  border-color: rgb(255 140 140 / 28%);
+}
+.voice-btn.voice-cancel:hover { background: #3a2a2a; }
 .voice-btn#voicePauseBtn svg,
 .voice-btn#voicePreviewBtn svg {
   fill: currentColor;
@@ -754,12 +759,21 @@ body[data-theme="light"] .voice-compose {
 body[data-theme="light"] .voice-compose-main strong { color: #1a1a1a; }
 body[data-theme="light"] .voice-status { color: #666; }
 body[data-theme="light"] .voice-btn {
+  background: #f3f3f3;
+  border-color: var(--border);
   color: #1a1a1a;
 }
-body[data-theme="light"] .voice-btn:hover { background: #eef2f6; }
-body[data-theme="light"] .voice-btn.voice-send { color: #1f8a62; }
-body[data-theme="light"] .voice-btn.voice-send:hover { background: #e5f7ef; }
-body[data-theme="light"] .voice-btn.voice-cancel { color: #c44a4a; }
+body[data-theme="light"] .voice-btn:hover { background: #e8e8e8; }
+body[data-theme="light"] .voice-btn.voice-send {
+  color: #1f8a62;
+  border-color: rgb(31 138 98 / 35%);
+  background: #e8f6ef;
+}
+body[data-theme="light"] .voice-btn.voice-send:hover { background: #d9f0e4; }
+body[data-theme="light"] .voice-btn.voice-cancel {
+  color: #c44a4a;
+  border-color: rgb(196 74 74 / 30%);
+}
 
 .round-control {
   width: 44px;
