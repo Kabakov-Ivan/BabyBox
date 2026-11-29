@@ -748,6 +748,8 @@ h1, h2, h3, p { margin-top: 0; }
 .voice-btn.voice-cancel:hover { background: #3a2a2a; }
 .voice-btn#voicePauseBtn svg,
 .voice-btn#voicePreviewBtn svg {
+  width: 20px;
+  height: 20px;
   fill: currentColor;
   stroke: none;
 }
