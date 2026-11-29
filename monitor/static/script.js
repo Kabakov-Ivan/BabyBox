@@ -666,20 +666,20 @@ function drawVoiceMeterFrame() {
   const w = voiceMeter.width;
   const h = voiceMeter.height;
   const bars = voiceLevels.length;
-  const gap = 2.5;
+  const gap = 2;
   const barW = (w - gap * (bars - 1)) / bars;
+  const light = document.body?.getAttribute('data-theme') === 'light';
   ctx.clearRect(0, 0, w, h);
   for (let i = 0; i < bars; i += 1) {
     const level = voiceLevels[i];
-    const bh = Math.max(3, level * h * 0.94);
+    const bh = Math.max(2.5, level * h * 0.9);
     const x = i * (barW + gap);
     const y = (h - bh) / 2;
-    const radius = Math.min(3.2, barW / 2);
-    const grad = ctx.createLinearGradient(0, y, 0, y + bh);
-    grad.addColorStop(0, '#7fe5be');
-    grad.addColorStop(0.55, '#3db8ff');
-    grad.addColorStop(1, '#2f6fd6');
-    ctx.fillStyle = grad;
+    const radius = Math.min(2, barW / 2);
+    const alpha = 0.35 + level * 0.55;
+    ctx.fillStyle = light
+      ? `rgba(70, 96, 130, ${alpha.toFixed(2)})`
+      : `rgba(167, 186, 214, ${alpha.toFixed(2)})`;
     ctx.beginPath();
     if (typeof ctx.roundRect === 'function') {
       ctx.roundRect(x, y, barW, bh, radius);
@@ -718,7 +718,7 @@ function startVoiceMeter(stream) {
     voiceAnalyser.fftSize = 256;
     voiceAnalyser.smoothingTimeConstant = 0.72;
     source.connect(voiceAnalyser);
-    voiceLevels = Array.from({ length: 22 }, () => 0.08);
+    voiceLevels = Array.from({ length: 18 }, () => 0.08);
     const data = new Uint8Array(voiceAnalyser.frequencyBinCount);
     const tick = () => {
       voiceMeterRaf = requestAnimationFrame(tick);
