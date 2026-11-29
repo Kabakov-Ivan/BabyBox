@@ -30,6 +30,7 @@ class CoolerFan:
         self._lock = threading.Lock()
         self._on = False
         self._ready = False
+        self._active_high = FAN_ACTIVE_HIGH
         self._error: Optional[str] = None
         self._last_pinctrl: Optional[str] = None
 
@@ -39,9 +40,14 @@ class CoolerFan:
                 "cooler_on": self._on,
                 "cooler_gpio_bcm": self.pin,
                 "cooler_ready": self._ready,
+                "cooler_active_high": self._active_high,
                 "cooler_error": self._error,
                 "cooler_pinctrl": self._last_pinctrl,
             }
+
+    def set_active_high(self, active_high: bool) -> None:
+        with self._lock:
+            self._active_high = bool(active_high)
 
     def is_on(self) -> bool:
         with self._lock:
@@ -69,7 +75,8 @@ class CoolerFan:
     def set(self, on: bool) -> bool:
         with self._lock:
             try:
-                drive_high = on if FAN_ACTIVE_HIGH else (not on)
+                active_high = self._active_high
+                drive_high = on if active_high else (not on)
                 # op = output, pn = no pull, dh/dl = drive high/low
                 self._pinctrl("set", str(self.pin), "op", "pn", "dh" if drive_high else "dl")
                 got = self._pinctrl("get", str(self.pin)).strip()
@@ -84,7 +91,13 @@ class CoolerFan:
                         self._error = f"GPIO{self.pin} не переключился (pinctrl: {got})"
                         log.warning(self._error)
                         return False
-                log.info("Cooler fan %s (%s)", "ON" if self._on else "OFF", got)
+                log.info(
+                    "Cooler fan %s (drive=%s, active_high=%s, %s)",
+                    "ON" if self._on else "OFF",
+                    "HIGH" if drive_high else "LOW",
+                    active_high,
+                    got,
+                )
                 return True
             except FileNotFoundError:
                 self._error = "pinctrl not found (sudo apt install raspi-utils)"
@@ -101,8 +114,9 @@ class CoolerFan:
             level = self._parse_level(out)
             if level is None:
                 return None
-            on = bool(level) if FAN_ACTIVE_HIGH else (not bool(level))
             with self._lock:
+                active_high = self._active_high
+                on = bool(level) if active_high else (not bool(level))
                 self._on = on
                 self._last_pinctrl = out.strip()
                 self._error = None

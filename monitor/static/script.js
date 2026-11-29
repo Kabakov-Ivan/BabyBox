@@ -1611,6 +1611,7 @@ let developerStatsTimer = null;
 let developerSshTimer = null;
 let developerVncUrl = null;
 let developerDeviceIp = null;
+let coolerActiveHigh = true;
 
 function openLockScreen({ purpose = 'panel', title, subtitle, submitLabel, cancellable = false } = {}) {
   lockPurpose = purpose;
@@ -1869,14 +1870,19 @@ function applyCoolerState(enabled, meta = {}) {
   const btn = $('#developerCoolerBtn');
   if (!btn) return;
   btn.setAttribute('aria-checked', String(!!enabled));
+  if (typeof meta.cooler_active_high === 'boolean') coolerActiveHigh = meta.cooler_active_high;
   const status = $('#developerCoolerStatus');
   if (!status) return;
   const gpio = meta.cooler_gpio_bcm ?? 18;
+  const drive = enabled
+    ? (coolerActiveHigh ? 'HIGH' : 'LOW')
+    : (coolerActiveHigh ? 'LOW' : 'HIGH');
   const pinInfo = meta.cooler_pinctrl ? ` · ${meta.cooler_pinctrl}` : '';
+  const mode = coolerActiveHigh ? '' : ' · инверт.';
   const err = meta.cooler_error || meta.error;
   status.textContent = err
     ? `GPIO${gpio}: ошибка — ${err}`
-    : `GPIO${gpio}: ${enabled ? 'HIGH (должен крутиться)' : 'LOW (стоп)'}${pinInfo}`;
+    : `GPIO${gpio}: ${drive}${enabled ? ' (он)' : ' (выкл)'}${mode}${pinInfo}`;
 }
 
 async function setCoolerEnabled(enabled) {
@@ -1965,6 +1971,25 @@ $('#developerCoolerBtn')?.addEventListener('click', event => {
   if (!developerEnabled) return;
   const enabled = $('#developerCoolerBtn').getAttribute('aria-checked') !== 'true';
   void setCoolerEnabled(enabled);
+});
+
+$('#developerCoolerInvertBtn')?.addEventListener('click', async event => {
+  event.stopPropagation();
+  if (!developerEnabled) return;
+  const enabled = $('#developerCoolerBtn')?.getAttribute('aria-checked') === 'true';
+  try {
+    const response = await fetch('/api/developer/cooler', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled, active_high: !coolerActiveHigh }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.ok) throw new Error(data.error || 'Не удалось инвертировать');
+    applyCoolerState(typeof data.enabled === 'boolean' ? data.enabled : enabled, data);
+    showToast(coolerActiveHigh ? 'Обычный сигнал (ON = HIGH)' : 'Сигнал инвертирован (ON = LOW)');
+  } catch (error) {
+    showToast(error.message || 'Инверсия не применилась.');
+  }
 });
 
 $('#developerVncBtn')?.addEventListener('click', event => {

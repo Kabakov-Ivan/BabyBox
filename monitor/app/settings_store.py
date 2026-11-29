@@ -134,10 +134,12 @@ def load_cooler() -> dict[str, Any] | None:
     return _latest(COOLER_DIR / "cooler.jsonl")
 
 
-def save_cooler(enabled: bool) -> dict[str, Any]:
+def save_cooler(enabled: bool, *, active_high: bool | None = None) -> dict[str, Any]:
+    previous = load_cooler() or {}
     row = {
         "ts": int(time.time()),
         "enabled": bool(enabled),
+        "active_high": bool(previous.get("active_high", True)) if active_high is None else bool(active_high),
     }
     _replace_latest(COOLER_DIR, "cooler.jsonl", row)
     return row
