@@ -605,6 +605,7 @@ $('#cameraVolume')?.addEventListener('input', event => {
 const voiceCompose = $('#voiceCompose');
 const voiceTimerEl = $('#voiceTimer');
 const voiceStatusEl = $('#voiceStatus');
+const voiceMeter = $('#voiceMeter');
 const voicePauseBtn = $('#voicePauseBtn');
 const voicePreviewBtn = $('#voicePreviewBtn');
 const voiceSendBtn = $('#voiceSendBtn');
@@ -618,11 +619,16 @@ let voiceChunks = [];
 let voiceBlob = null;
 let voiceBlobUrl = null;
 let voiceMime = 'audio/webm';
-let voiceState = 'idle'; // idle | recording | paused | ready
+let voiceState = 'idle'; // idle | recording | ready
 let voiceStartedAt = 0;
 let voiceElapsedMs = 0;
 let voiceTick = null;
 let voiceSending = false;
+let voiceCloseTimer = null;
+let voiceAudioCtx = null;
+let voiceAnalyser = null;
+let voiceMeterRaf = 0;
+let voiceLevels = [];
 
 function voiceEndpoint() {
   return apiBase ? `${apiBase}/api/voice` : '/api/voice';
@@ -646,26 +652,140 @@ function pickVoiceMime() {
   return types.find(type => MediaRecorder.isTypeSupported(type)) || '';
 }
 
+function clearVoiceMeterCanvas() {
+  if (!voiceMeter) return;
+  const ctx = voiceMeter.getContext('2d');
+  if (!ctx) return;
+  ctx.clearRect(0, 0, voiceMeter.width, voiceMeter.height);
+}
+
+function drawVoiceMeterFrame() {
+  if (!voiceMeter || !voiceLevels.length) return;
+  const ctx = voiceMeter.getContext('2d');
+  if (!ctx) return;
+  const w = voiceMeter.width;
+  const h = voiceMeter.height;
+  const bars = voiceLevels.length;
+  const gap = 2.5;
+  const barW = (w - gap * (bars - 1)) / bars;
+  ctx.clearRect(0, 0, w, h);
+  for (let i = 0; i < bars; i += 1) {
+    const level = voiceLevels[i];
+    const bh = Math.max(3, level * h * 0.94);
+    const x = i * (barW + gap);
+    const y = (h - bh) / 2;
+    const radius = Math.min(3.2, barW / 2);
+    const grad = ctx.createLinearGradient(0, y, 0, y + bh);
+    grad.addColorStop(0, '#7fe5be');
+    grad.addColorStop(0.55, '#3db8ff');
+    grad.addColorStop(1, '#2f6fd6');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') {
+      ctx.roundRect(x, y, barW, bh, radius);
+    } else {
+      ctx.rect(x, y, barW, bh);
+    }
+    ctx.fill();
+  }
+}
+
+function stopVoiceMeter(freeze = false) {
+  if (voiceMeterRaf) {
+    cancelAnimationFrame(voiceMeterRaf);
+    voiceMeterRaf = 0;
+  }
+  if (voiceAudioCtx) {
+    try { void voiceAudioCtx.close(); } catch { /* ignore */ }
+    voiceAudioCtx = null;
+  }
+  voiceAnalyser = null;
+  if (!freeze) {
+    voiceLevels = [];
+    clearVoiceMeterCanvas();
+  }
+}
+
+function startVoiceMeter(stream) {
+  stopVoiceMeter();
+  if (!voiceMeter || !stream) return;
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    voiceAudioCtx = new Ctx();
+    const source = voiceAudioCtx.createMediaStreamSource(stream);
+    voiceAnalyser = voiceAudioCtx.createAnalyser();
+    voiceAnalyser.fftSize = 256;
+    voiceAnalyser.smoothingTimeConstant = 0.72;
+    source.connect(voiceAnalyser);
+    voiceLevels = Array.from({ length: 22 }, () => 0.08);
+    const data = new Uint8Array(voiceAnalyser.frequencyBinCount);
+    const tick = () => {
+      voiceMeterRaf = requestAnimationFrame(tick);
+      if (!voiceAnalyser) return;
+      voiceAnalyser.getByteFrequencyData(data);
+      const bars = voiceLevels.length;
+      const step = Math.max(1, Math.floor(data.length / bars));
+      const next = [];
+      for (let i = 0; i < bars; i += 1) {
+        let sum = 0;
+        for (let j = 0; j < step; j += 1) sum += data[i * step + j] || 0;
+        const raw = Math.min(1, (sum / step) / 165);
+        next.push(Math.max(0.07, raw * 0.82 + voiceLevels[i] * 0.18));
+      }
+      voiceLevels = next;
+      drawVoiceMeterFrame();
+    };
+    if (voiceAudioCtx.state === 'suspended') {
+      void voiceAudioCtx.resume().catch(() => {});
+    }
+    tick();
+  } catch {
+    stopVoiceMeter();
+  }
+}
+
 function setVoiceUi(state) {
   voiceState = state;
   if (!voiceCompose) return;
-  voiceCompose.hidden = state === 'idle';
-  voiceCompose.classList.toggle('is-paused', state === 'paused');
-  voiceCompose.classList.toggle('is-ready', state === 'ready');
+  if (voiceCloseTimer) {
+    clearTimeout(voiceCloseTimer);
+    voiceCloseTimer = null;
+  }
+
   talkBtn?.classList.toggle('is-active', state !== 'idle');
   talkBtn?.setAttribute('aria-pressed', String(state !== 'idle'));
-  if (voicePauseBtn) {
-    voicePauseBtn.hidden = state === 'ready';
-    voicePauseBtn.textContent = state === 'paused' ? '▶' : '⏸';
-    voicePauseBtn.title = state === 'paused' ? 'Продолжить' : 'Пауза';
+  voiceCompose.classList.toggle('is-ready', state === 'ready');
+  voiceCompose.classList.remove('is-paused');
+
+  if (state === 'idle') {
+    voiceCompose.classList.remove('is-open');
+    cameraStage?.classList.remove('is-voice-open');
+    voiceCloseTimer = setTimeout(() => {
+      if (voiceState === 'idle') voiceCompose.hidden = true;
+    }, 300);
+  } else {
+    voiceCompose.hidden = false;
+    voiceCompose.classList.remove('is-open');
+    // force reflow so left→right open anim always plays
+    void voiceCompose.offsetWidth;
+    requestAnimationFrame(() => {
+      voiceCompose.classList.add('is-open');
+      cameraStage?.classList.add('is-voice-open');
+    });
   }
-  if (voicePreviewBtn) voicePreviewBtn.hidden = !(state === 'paused' || state === 'ready');
-  if (voiceSendBtn) voiceSendBtn.hidden = !(state === 'paused' || state === 'ready');
+
+  if (voicePauseBtn) {
+    voicePauseBtn.hidden = state !== 'recording';
+    voicePauseBtn.title = 'Стоп';
+    voicePauseBtn.setAttribute('aria-label', 'Остановить запись');
+  }
+  if (voicePreviewBtn) voicePreviewBtn.hidden = state !== 'ready';
+  if (voiceSendBtn) voiceSendBtn.hidden = state !== 'ready';
   if (voiceStatusEl) {
     voiceStatusEl.textContent = ({
       recording: 'Запись…',
-      paused: 'Пауза · можно прослушать',
-      ready: 'Готово · отправьте на BabyBox',
+      ready: 'Прослушайте или отправьте',
       idle: '',
     })[state] || '';
   }
@@ -698,16 +818,21 @@ function startVoiceTicker() {
   }, 200);
 }
 
+function releaseVoiceStream() {
+  if (!voiceStream) return;
+  voiceStream.getTracks().forEach(track => track.stop());
+  voiceStream = null;
+}
+
 async function resetVoiceCompose() {
   stopVoiceTicker();
+  stopVoiceMeter();
+  voiceState = 'idle';
   if (voiceRecorder && voiceRecorder.state !== 'inactive') {
     try { voiceRecorder.stop(); } catch { /* ignore */ }
   }
   voiceRecorder = null;
-  if (voiceStream) {
-    voiceStream.getTracks().forEach(track => track.stop());
-    voiceStream = null;
-  }
+  releaseVoiceStream();
   clearVoiceBlob();
   voiceElapsedMs = 0;
   if (voiceTimerEl) voiceTimerEl.textContent = '0:00';
@@ -757,48 +882,33 @@ async function startVoiceRecording() {
     if (event.data && event.data.size > 0) voiceChunks.push(event.data);
   });
   voiceRecorder.addEventListener('stop', () => {
+    if (voiceState === 'idle') return;
     finalizeVoiceBlob();
-    if (voiceState === 'recording' || voiceState === 'paused') setVoiceUi('ready');
+    stopVoiceMeter(true);
+    releaseVoiceStream();
+    if (voiceState === 'recording') setVoiceUi('ready');
   });
   voiceRecorder.start(250);
   voiceElapsedMs = 0;
   startVoiceTicker();
+  startVoiceMeter(voiceStream);
   setVoiceUi('recording');
 }
 
-async function toggleVoicePause() {
-  if (!voiceRecorder) return;
-  if (voiceState === 'recording') {
-    stopVoiceTicker();
-    voiceElapsedMs = Date.now() - voiceStartedAt;
-    if (typeof voiceRecorder.pause === 'function' && voiceRecorder.state === 'recording') {
-      try {
-        voiceRecorder.pause();
-        finalizeVoiceBlob();
-        setVoiceUi('paused');
-        return;
-      } catch { /* fall through to stop */ }
-    }
+function finishVoiceRecording() {
+  if (!voiceRecorder || voiceState !== 'recording') return;
+  stopVoiceTicker();
+  voiceElapsedMs = Date.now() - voiceStartedAt;
+  if (voiceTimerEl) voiceTimerEl.textContent = formatVoiceTime(voiceElapsedMs);
+  if (voiceRecorder.state !== 'inactive') {
     try { voiceRecorder.stop(); } catch { /* ignore */ }
-    setVoiceUi('ready');
-    return;
-  }
-  if (voiceState === 'paused') {
-    if (typeof voiceRecorder.resume === 'function' && voiceRecorder.state === 'paused') {
-      try {
-        voiceRecorder.resume();
-        startVoiceTicker();
-        setVoiceUi('recording');
-        return;
-      } catch { /* ignore */ }
-    }
   }
 }
 
 async function previewVoiceNote() {
   if (!voiceBlob && voiceChunks.length) finalizeVoiceBlob();
   if (!voicePreviewAudio || !voiceBlobUrl) {
-    showToast('Сначала поставьте запись на паузу.');
+    showToast('Сначала остановите запись.');
     return;
   }
   try {
@@ -851,15 +961,12 @@ talkBtn?.addEventListener('click', async () => {
     await startVoiceRecording();
     return;
   }
-  // Повторное нажатие микрофона во время записи — пауза/готово.
   if (voiceState === 'recording') {
-    await toggleVoicePause();
-    return;
+    finishVoiceRecording();
   }
-  // Если панель уже открыта — просто ничего / или cancel? Keep panel.
 });
 
-voicePauseBtn?.addEventListener('click', () => { void toggleVoicePause(); });
+voicePauseBtn?.addEventListener('click', () => { finishVoiceRecording(); });
 voicePreviewBtn?.addEventListener('click', () => { void previewVoiceNote(); });
 voiceSendBtn?.addEventListener('click', () => { void sendVoiceNote(); });
 voiceCancelBtn?.addEventListener('click', () => { void resetVoiceCompose(); });

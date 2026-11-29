@@ -696,6 +696,10 @@ h1, h2, h3, p { margin-top: 0; }
   text-overflow: ellipsis;
   max-width: 160px;
 }
+@media (max-width: 720px) {
+  .voice-status { display: none; }
+  .voice-meter { width: min(120px, 34vw); max-width: 120px; }
+}
 .voice-compose-actions {
   display: flex;
   align-items: center;
@@ -703,8 +707,8 @@ h1, h2, h3, p { margin-top: 0; }
   flex: 0 0 auto;
 }
 .voice-btn {
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
   border: 1px solid rgb(255 255 255 / 12%);
@@ -715,11 +719,11 @@ h1, h2, h3, p { margin-top: 0; }
   transition: background .18s, transform .18s, border-color .18s;
 }
 .voice-btn svg {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.8;
+  stroke-width: 1.85;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
