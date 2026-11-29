@@ -25,7 +25,7 @@ SOUNDS_DIR = Path(
         str(Path(__file__).resolve().parent.parent / "sounds"),
     )
 )
-SAFE_NAME = re.compile(r"^[a-zA-Z0-9_-]+\.wav$")
+SAFE_NAME = re.compile(r"^[a-zA-Z0-9_-]+\.(wav|mp3)$")
 PLAY_LOG = Path(os.environ.get("BABYBOX_LULLABY_LOG", "/tmp/babybox-lullaby-play.log"))
 
 
@@ -143,15 +143,24 @@ class LullabyPlayer:
                     return name
         except Exception:
             pass
-        wavs = sorted(self.sounds_dir.glob("*.wav")) if self.sounds_dir.is_dir() else []
-        return wavs[0].name if wavs else None
+        if not self.sounds_dir.is_dir():
+            return None
+        files = sorted(
+            {
+                path.name
+                for pattern in ("*.wav", "*.mp3")
+                for path in self.sounds_dir.glob(pattern)
+                if path.is_file()
+            }
+        )
+        return files[0] if files else None
 
     def _resolve_path(self, filename: Optional[str] = None) -> Path:
         name = filename if isinstance(filename, str) and SAFE_NAME.fullmatch(filename) else None
         if not name:
             name = self._default_filename()
         if not name:
-            raise FileNotFoundError("Нет wav-файлов колыбельной в папке sounds")
+            raise FileNotFoundError("Нет файлов колыбельной в папке sounds")
         path = self.sounds_dir / name
         if not path.is_file():
             raise FileNotFoundError(f"Файл не найден: {name}")
@@ -159,6 +168,7 @@ class LullabyPlayer:
 
     def _candidate_cmds(self, path: Path) -> list[tuple[str, list[str]]]:
         file_s = str(path.resolve())
+        is_mp3 = path.suffix.lower() == ".mp3"
         out: list[tuple[str, list[str]]] = []
         pw_play = _which("pw-play")
         if pw_play:
@@ -174,8 +184,9 @@ class LullabyPlayer:
                     [ffplay, "-nodisp", "-autoexit", "-loglevel", "error", "-i", file_s],
                 )
             )
+        # aplay is WAV/PCM only — skip for mp3.
         aplay = _which("aplay")
-        if aplay:
+        if aplay and not is_mp3:
             out.append(("aplay-pipewire", [aplay, "-q", "-D", "pipewire", file_s]))
             out.append(("aplay-default", [aplay, "-q", "-D", "default", file_s]))
             out.append(("aplay-plughw", [aplay, "-q", "-D", "plughw:0,0", file_s]))

@@ -582,9 +582,21 @@ def api_developer_shutdown():
     return jsonify(ok=True, message="Выключение начато")
 
 
+def _list_sound_files() -> list[str]:
+    if not SOUNDS_DIR.exists():
+        return []
+    names = {
+        path.name
+        for pattern in ("*.wav", "*.mp3")
+        for path in SOUNDS_DIR.glob(pattern)
+        if path.is_file()
+    }
+    return sorted(names)
+
+
 @app.route("/api/sounds", methods=["GET", "POST"])
 def api_sounds():
-    sound_files = sorted(path.name for path in SOUNDS_DIR.glob("*.wav")) if SOUNDS_DIR.exists() else []
+    sound_files = _list_sound_files()
     if request.method == "GET":
         try:
             selected = settings_store.load_sound_default()

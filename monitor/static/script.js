@@ -1462,7 +1462,14 @@ async function loadLullabyChoices() {
       const top = document.createElement('div');
       top.className = 'lullaby-choice-top';
       const title = document.createElement('b');
-      const titles = { 'lullaby-stars.wav': 'Звёзды', 'lullaby-moon.wav': 'Лунный свет', 'lullaby-dream.wav': 'Тихий сон' };
+      const titles = {
+        'lullaby-stars.wav': 'Звёзды',
+        'lullaby-moon.wav': 'Лунный свет',
+        'lullaby-dream.wav': 'Тихий сон',
+        'lullaby-angels.mp3': 'Ангелы',
+        'lullaby-clouds.mp3': 'Облака',
+        'lullaby-sleep.mp3': 'Сон',
+      };
       title.textContent = titles[sound.name] || sound.name.replace(/[-_.]/g, ' ');
       const badge = document.createElement('small');
       badge.className = 'lullaby-default-badge';

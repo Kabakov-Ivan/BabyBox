@@ -165,7 +165,7 @@ def verify_developer_password(password: str) -> bool:
 
 
 def save_sound_default(filename: str) -> None:
-    if not re.fullmatch(r"[a-zA-Z0-9_-]+\.wav", filename):
+    if not re.fullmatch(r"[a-zA-Z0-9_-]+\.(wav|mp3)", filename):
         raise ValueError("Неизвестный аудиофайл")
     _append(SOUND_SAVE_DIR, "default.jsonl", {
         "ts": int(time.time()),
