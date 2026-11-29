@@ -1858,8 +1858,33 @@ async function loadDeveloperSystem() {
     const vncBtn = $('#developerVncBtn');
     if (vncBtn && developerVncUrl) vncBtn.setAttribute('href', developerVncUrl);
     if (data.ssh) setDeveloperSshConnected(!!data.ssh.connected);
+    if (typeof data.cooler === 'boolean') applyCoolerState(data.cooler);
   } catch (error) {
     $('#developerCpuTempNote').textContent = error.message || 'Ошибка чтения';
+  }
+}
+
+function applyCoolerState(enabled) {
+  const btn = $('#developerCoolerBtn');
+  if (!btn) return;
+  btn.setAttribute('aria-checked', String(!!enabled));
+}
+
+async function setCoolerEnabled(enabled) {
+  applyCoolerState(enabled);
+  try {
+    const response = await fetch('/api/developer/cooler', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: !!enabled }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.ok) throw new Error(data.error || 'Кулер не переключился');
+    if (typeof data.enabled === 'boolean') applyCoolerState(data.enabled);
+    else if (typeof data.cooler === 'boolean') applyCoolerState(data.cooler);
+  } catch (error) {
+    applyCoolerState(!enabled);
+    showToast(error.message || 'Не удалось управлять кулером.');
   }
 }
 
@@ -1917,6 +1942,13 @@ $('#developerShutdownBtn')?.addEventListener('click', () => {
     submitLabel: 'Выключить',
     cancellable: true,
   });
+});
+
+$('#developerCoolerBtn')?.addEventListener('click', event => {
+  event.stopPropagation();
+  if (!developerEnabled) return;
+  const enabled = $('#developerCoolerBtn').getAttribute('aria-checked') !== 'true';
+  void setCoolerEnabled(enabled);
 });
 
 $('#developerVncBtn')?.addEventListener('click', event => {

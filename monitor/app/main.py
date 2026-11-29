@@ -11,6 +11,7 @@ from camera_stream import BOUNDARY, camera
 from dht_sensor import dht
 from media_store import media_store
 from mq135_sensor import mq135
+from cooler import cooler
 from nightlight import nightlight
 import settings_store
 import ssh_console
@@ -33,6 +34,16 @@ try:
     nightlight.start_auto_loop()
 except Exception:
     pass
+
+# Cooler fan (MOSFET on GPIO18) — restore last state if saved.
+try:
+    _cooler_row = settings_store.load_cooler() or {}
+    cooler.set(bool(_cooler_row.get("enabled")))
+except Exception:
+    try:
+        cooler.set(False)
+    except Exception:
+        pass
 
 MONITOR_ROOT = Path(__file__).resolve().parent.parent
 
@@ -426,6 +437,7 @@ def _system_stats() -> dict:
             "free_label": _bytes_label(disk_free),
         },
         "ssh": ssh_console.status(),
+        **cooler.status(),
     }
 
 
@@ -468,6 +480,29 @@ def api_developer_system():
     if not _developer_enabled():
         return jsonify(error="Режим разработчика выключен"), 403
     return jsonify(ok=True, **_system_stats())
+
+
+@app.route("/api/developer/cooler", methods=["GET", "POST"])
+def api_developer_cooler():
+    if not _developer_enabled():
+        return jsonify(ok=False, error="Режим разработчика выключен"), 403
+
+    if request.method == "GET":
+        try:
+            row = settings_store.load_cooler() or {}
+        except OSError:
+            row = {}
+        return jsonify(ok=True, saved=bool(row), enabled=cooler.is_on(), cooler=row, **cooler.status())
+
+    data = request.get_json(silent=True) or {}
+    enabled = bool(data.get("enabled"))
+    if not cooler.set(enabled):
+        return jsonify(ok=False, error=cooler.status().get("cooler_error") or "Не удалось переключить кулер"), 500
+    try:
+        row = settings_store.save_cooler(enabled)
+    except OSError:
+        return jsonify(ok=True, saved=False, enabled=cooler.is_on(), error="Кулер переключён, но состояние не сохранено", **cooler.status())
+    return jsonify(ok=True, saved=True, enabled=row["enabled"], cooler=row, **cooler.status())
 
 
 @app.route("/api/developer/ssh", methods=["GET", "POST", "DELETE"])

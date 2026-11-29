@@ -19,6 +19,7 @@ THEME_DIR = SAVE_ROOT / "theme"
 NIGHTLIGHT_DIR = SAVE_ROOT / "nightlight"
 NOTIFICATIONS_DIR = SAVE_ROOT / "notifications"
 DEVELOPER_DIR = SAVE_ROOT / "developer"
+COOLER_DIR = SAVE_ROOT / "cooler"
 SOUND_SAVE_DIR = SAVE_ROOT / "sounds"
 THEME_PALETTES = frozenset({"blue", "graphite"})
 MONITOR_ROOT = Path(__file__).resolve().parent.parent
@@ -126,6 +127,19 @@ def save_developer(enabled: bool) -> dict[str, Any]:
         "enabled": bool(enabled),
     }
     _replace_latest(DEVELOPER_DIR, "developer.jsonl", row)
+    return row
+
+
+def load_cooler() -> dict[str, Any] | None:
+    return _latest(COOLER_DIR / "cooler.jsonl")
+
+
+def save_cooler(enabled: bool) -> dict[str, Any]:
+    row = {
+        "ts": int(time.time()),
+        "enabled": bool(enabled),
+    }
+    _replace_latest(COOLER_DIR, "cooler.jsonl", row)
     return row
 
 
