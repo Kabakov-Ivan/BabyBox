@@ -678,8 +678,8 @@ function drawVoiceMeterFrame() {
     const radius = Math.min(2, barW / 2);
     const alpha = 0.35 + level * 0.55;
     ctx.fillStyle = light
-      ? `rgba(70, 96, 130, ${alpha.toFixed(2)})`
-      : `rgba(167, 186, 214, ${alpha.toFixed(2)})`;
+      ? `rgba(90, 90, 90, ${alpha.toFixed(2)})`
+      : `rgba(200, 200, 200, ${alpha.toFixed(2)})`;
     ctx.beginPath();
     if (typeof ctx.roundRect === 'function') {
       ctx.roundRect(x, y, barW, bh, radius);
