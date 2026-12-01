@@ -470,12 +470,17 @@ const streamError = $('#streamError');
 const cameraMicAudio = $('#cameraMicAudio');
 const LOCAL_STREAM_URL = '/stream';
 const LOCAL_MIC_URL = '/stream/audio';
+const MIC_SAMPLE_RATE = 16000;
 let streamType = 'mjpeg';
 let streamConnected = false;
 let mediaRecording = false;
 let mediaBusy = false;
 let micAvailable = false;
 let micEnabled = false; // звук в панели включён пользователем
+let micAudioCtx = null;
+let micGainNode = null;
+let micAbort = null;
+let micPump = null;
 
 function setCameraAudioEnabled(enabled) {
   const muteBtn = $('#cameraMuteBtn');
@@ -489,6 +494,7 @@ function applyCameraVolume() {
   if (!slider) return;
   const value = Number(slider.value);
   const vol = Math.max(0, Math.min(1, value / 100));
+  if (micGainNode) micGainNode.gain.value = vol;
   if (cameraMicAudio) cameraMicAudio.volume = vol;
   const label = $('#cameraVolumeValue');
   if (label) label.textContent = `${value}%`;
@@ -496,21 +502,122 @@ function applyCameraVolume() {
 
 function stopMicListen() {
   micEnabled = false;
+  if (micAbort) {
+    try { micAbort.abort(); } catch { /* ignore */ }
+    micAbort = null;
+  }
+  micPump = null;
+  if (micAudioCtx) {
+    try { void micAudioCtx.close(); } catch { /* ignore */ }
+    micAudioCtx = null;
+  }
+  micGainNode = null;
   if (!cameraMicAudio) return;
   try { cameraMicAudio.pause(); } catch { /* ignore */ }
   cameraMicAudio.removeAttribute('src');
   try { cameraMicAudio.load(); } catch { /* ignore */ }
 }
 
+function mergeBytes(a, b) {
+  if (!a.length) return b;
+  if (!b.length) return a;
+  const out = new Uint8Array(a.length + b.length);
+  out.set(a, 0);
+  out.set(b, a.length);
+  return out;
+}
+
+function pcm16ToFloat32(bytes) {
+  const samples = Math.floor(bytes.length / 2);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, samples * 2);
+  const out = new Float32Array(samples);
+  for (let i = 0; i < samples; i += 1) {
+    out[i] = view.getInt16(i * 2, true) / 32768;
+  }
+  return out;
+}
+
 async function startMicListen() {
-  if (!cameraMicAudio || !micAvailable) return false;
-  applyCameraVolume();
-  cameraMicAudio.src = `${LOCAL_MIC_URL}?t=${Date.now()}`;
+  if (!micAvailable) return false;
+  stopMicListen();
+
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx || !window.fetch || !window.ReadableStream) {
+    showToast('Браузер не умеет эфир микрофона.');
+    return false;
+  }
+
+  const controller = new AbortController();
+  micAbort = controller;
   try {
-    await cameraMicAudio.play();
+    const response = await fetch(`${LOCAL_MIC_URL}?t=${Date.now()}`, {
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.error || `Микрофон недоступен (HTTP ${response.status})`);
+    }
+    if (!response.body) throw new Error('Нет потока с микрофона');
+
+    micAudioCtx = new AudioCtx();
+    if (micAudioCtx.state === 'suspended') await micAudioCtx.resume();
+    micGainNode = micAudioCtx.createGain();
+    micGainNode.connect(micAudioCtx.destination);
+    applyCameraVolume();
+
+    const reader = response.body.getReader();
+    let pending = new Uint8Array(0);
+    let headerSkipped = false;
+    let nextTime = micAudioCtx.currentTime + 0.08;
     micEnabled = true;
+
+    micPump = (async () => {
+      try {
+        while (micEnabled) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (!value?.length) continue;
+          pending = mergeBytes(pending, value);
+
+          if (!headerSkipped) {
+            if (pending.length < 44) continue;
+            // Skip RIFF/WAV header from /stream/audio.
+            pending = pending.subarray(44);
+            headerSkipped = true;
+          }
+
+          // Play ~40ms chunks (16000 Hz * 0.04 * 2 bytes).
+          const frameBytes = Math.floor(MIC_SAMPLE_RATE * 0.04) * 2;
+          while (pending.length >= frameBytes) {
+            const slice = pending.subarray(0, frameBytes);
+            pending = pending.subarray(frameBytes);
+            const samples = pcm16ToFloat32(slice);
+            if (!micAudioCtx || !micGainNode) return;
+            const buffer = micAudioCtx.createBuffer(1, samples.length, MIC_SAMPLE_RATE);
+            buffer.copyToChannel(samples, 0);
+            const src = micAudioCtx.createBufferSource();
+            src.buffer = buffer;
+            src.connect(micGainNode);
+            const startAt = Math.max(nextTime, micAudioCtx.currentTime + 0.02);
+            src.start(startAt);
+            nextTime = startAt + buffer.duration;
+          }
+        }
+      } catch (error) {
+        if (error?.name === 'AbortError') return;
+        if (micEnabled) {
+          showToast(error?.message || 'Эфир микрофона оборвался.');
+          setCameraMuted(true);
+        }
+      } finally {
+        try { reader.releaseLock(); } catch { /* ignore */ }
+      }
+    })();
+
     return true;
   } catch (error) {
+    if (error?.name === 'AbortError') return false;
     stopMicListen();
     showToast(error?.message || 'Не удалось включить звук микрофона.');
     return false;
@@ -596,18 +703,6 @@ mjpegStream.addEventListener('load', () => {
 });
 mjpegStream.addEventListener('error', () => {
   showCameraPlaceholder();
-});
-
-cameraMicAudio?.addEventListener('error', () => {
-  if (!micEnabled) return;
-  stopMicListen();
-  const muteBtn = $('#cameraMuteBtn');
-  if (muteBtn) {
-    muteBtn.setAttribute('aria-pressed', 'true');
-    muteBtn.setAttribute('aria-label', 'Включить звук микрофона');
-    muteBtn.title = 'Звук микрофона выключен';
-  }
-  showToast('Эфир микрофона оборвался.');
 });
 
 async function initMicAudio() {

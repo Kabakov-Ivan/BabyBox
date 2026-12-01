@@ -907,15 +907,35 @@ def video_stream():
 
 @app.route("/stream/audio")
 def audio_stream():
-    """Live MP3 from the USB mic. Capture runs only while this response is open."""
+    """Live WAV from the USB mic. Capture runs only while this response is open."""
     status = mic_stream.status()
     if not status.get("available"):
         return jsonify(error=status.get("error") or "Микрофон недоступен"), 503
     if status.get("listening"):
         return jsonify(error="Микрофон уже слушает другой клиент"), 409
+
+    proc, first, error = mic_stream.open_capture()
+    if error or proc is None or first is None:
+        return jsonify(error=error or mic_stream.status().get("error") or "Нет данных с микрофона"), 503
+
+    def generate():
+        from mic_stream import _wav_header
+
+        try:
+            yield _wav_header()
+            yield first
+            assert proc.stdout is not None
+            while True:
+                chunk = proc.stdout.read(4096)
+                if not chunk:
+                    break
+                yield chunk
+        finally:
+            mic_stream.release_capture(proc)
+
     return Response(
-        mic_stream.audio_generator(),
-        mimetype="audio/mpeg",
+        generate(),
+        mimetype=mic_stream.mime_type,
         headers={
             "Cache-Control": "no-cache, no-store, must-revalidate",
             "Pragma": "no-cache",
