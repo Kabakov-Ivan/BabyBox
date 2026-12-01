@@ -107,13 +107,14 @@
             </button>
             <button class="round-control" id="cameraFullscreenBtn" type="button" aria-label="Развернуть видео" title="На весь экран">⛶</button>
             <div class="camera-audio">
-              <button class="round-control" id="cameraMuteBtn" type="button" aria-pressed="true" aria-label="Включить звук камеры" title="Звук камеры" disabled>
+              <button class="round-control" id="cameraMuteBtn" type="button" aria-pressed="true" aria-label="Включить звук микрофона" title="Звук микрофона выключен" disabled>
                 <svg class="icon-muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4z"/><path d="m16 9 5 5m0-5-5 5"/></svg>
                 <svg class="icon-sound" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4z"/><path d="M16 9a5 5 0 0 1 0 6m2.5-8.5a8.5 8.5 0 0 1 0 11"/></svg>
               </button>
-              <label class="visually-hidden" for="cameraVolume">Громкость камеры</label>
+              <label class="visually-hidden" for="cameraVolume">Громкость микрофона</label>
               <input id="cameraVolume" type="range" min="0" max="100" value="70" disabled>
               <b id="cameraVolumeValue">70%</b>
+              <audio id="cameraMicAudio" preload="none" hidden></audio>
             </div>
           </div>
         </div>

@@ -19,6 +19,7 @@ import sensor_override
 import settings_store
 import ssh_console
 from sensor_history import day_report
+from mic_stream import mic_stream
 from voice_note import voice_note
 
 
@@ -787,6 +788,12 @@ def api_camera():
     return jsonify(camera.status())
 
 
+@app.route("/api/mic")
+def api_mic():
+    """USB / ALSA mic availability for the camera audio panel."""
+    return jsonify(mic_stream.status())
+
+
 @app.route("/api/status")
 def api_status():
     """Live sensor readings for the web panel (climate + CO₂ + night light)."""
@@ -894,6 +901,26 @@ def video_stream():
             "Cache-Control": "no-cache, no-store, must-revalidate",
             "Pragma": "no-cache",
             "Access-Control-Allow-Origin": "*",
+        },
+    )
+
+
+@app.route("/stream/audio")
+def audio_stream():
+    """Live MP3 from the USB mic. Capture runs only while this response is open."""
+    status = mic_stream.status()
+    if not status.get("available"):
+        return jsonify(error=status.get("error") or "Микрофон недоступен"), 503
+    if status.get("listening"):
+        return jsonify(error="Микрофон уже слушает другой клиент"), 409
+    return Response(
+        mic_stream.audio_generator(),
+        mimetype="audio/mpeg",
+        headers={
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+            "Pragma": "no-cache",
+            "Access-Control-Allow-Origin": "*",
+            "X-Accel-Buffering": "no",
         },
     )
 

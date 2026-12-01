@@ -461,17 +461,21 @@ $$('.theme-choice').forEach(btn => {
 });
 loadSitePalette();
 
-// Локальный MJPEG с /stream (CSI-камера на устройстве).
+// Локальный MJPEG с /stream (CSI-камера на устройстве) + USB-мик эфир.
 const cameraStage = $('#cameraStage');
 const streamPlaceholder = $('#streamPlaceholder');
 const mjpegStream = $('#mjpegStream');
 const videoStream = $('#videoStream');
 const streamError = $('#streamError');
+const cameraMicAudio = $('#cameraMicAudio');
 const LOCAL_STREAM_URL = '/stream';
+const LOCAL_MIC_URL = '/stream/audio';
 let streamType = 'mjpeg';
 let streamConnected = false;
 let mediaRecording = false;
 let mediaBusy = false;
+let micAvailable = false;
+let micEnabled = false; // звук в панели включён пользователем
 
 function setCameraAudioEnabled(enabled) {
   const muteBtn = $('#cameraMuteBtn');
@@ -482,21 +486,55 @@ function setCameraAudioEnabled(enabled) {
 
 function applyCameraVolume() {
   const slider = $('#cameraVolume');
-  if (!slider || !videoStream) return;
+  if (!slider) return;
   const value = Number(slider.value);
-  videoStream.volume = Math.max(0, Math.min(1, value / 100));
+  const vol = Math.max(0, Math.min(1, value / 100));
+  if (cameraMicAudio) cameraMicAudio.volume = vol;
   const label = $('#cameraVolumeValue');
   if (label) label.textContent = `${value}%`;
 }
 
+function stopMicListen() {
+  micEnabled = false;
+  if (!cameraMicAudio) return;
+  try { cameraMicAudio.pause(); } catch { /* ignore */ }
+  cameraMicAudio.removeAttribute('src');
+  try { cameraMicAudio.load(); } catch { /* ignore */ }
+}
+
+async function startMicListen() {
+  if (!cameraMicAudio || !micAvailable) return false;
+  applyCameraVolume();
+  cameraMicAudio.src = `${LOCAL_MIC_URL}?t=${Date.now()}`;
+  try {
+    await cameraMicAudio.play();
+    micEnabled = true;
+    return true;
+  } catch (error) {
+    stopMicListen();
+    showToast(error?.message || 'Не удалось включить звук микрофона.');
+    return false;
+  }
+}
+
 function setCameraMuted(muted) {
-  if (!videoStream) return;
-  videoStream.muted = muted;
   const muteBtn = $('#cameraMuteBtn');
-  if (!muteBtn) return;
-  muteBtn.setAttribute('aria-pressed', String(muted));
-  muteBtn.setAttribute('aria-label', muted ? 'Включить звук камеры' : 'Выключить звук камеры');
-  muteBtn.title = muted ? 'Звук выключен' : 'Звук включён';
+  if (muteBtn) {
+    muteBtn.setAttribute('aria-pressed', String(muted));
+    muteBtn.setAttribute('aria-label', muted ? 'Включить звук микрофона' : 'Выключить звук микрофона');
+    muteBtn.title = muted ? 'Звук микрофона выключен' : 'Звук микрофона включён';
+  }
+  if (muted) {
+    stopMicListen();
+    return;
+  }
+  void startMicListen().then(ok => {
+    if (!ok && muteBtn) {
+      muteBtn.setAttribute('aria-pressed', 'true');
+      muteBtn.setAttribute('aria-label', 'Включить звук микрофона');
+      muteBtn.title = 'Звук микрофона выключен';
+    }
+  });
 }
 
 function setRecordButtons(recording) {
@@ -518,7 +556,7 @@ function setCameraStatus(state, live = false) {
   $('#snapshotBtn').disabled = !live || mediaBusy;
   const canRecord = live || mediaRecording;
   $('#cameraRecordBtn').disabled = !canRecord || mediaBusy;
-  setCameraAudioEnabled(false);
+  setCameraAudioEnabled(micAvailable);
   streamConnected = live;
   setRecordButtons(mediaRecording);
 }
@@ -560,8 +598,47 @@ mjpegStream.addEventListener('error', () => {
   showCameraPlaceholder();
 });
 
+cameraMicAudio?.addEventListener('error', () => {
+  if (!micEnabled) return;
+  stopMicListen();
+  const muteBtn = $('#cameraMuteBtn');
+  if (muteBtn) {
+    muteBtn.setAttribute('aria-pressed', 'true');
+    muteBtn.setAttribute('aria-label', 'Включить звук микрофона');
+    muteBtn.title = 'Звук микрофона выключен';
+  }
+  showToast('Эфир микрофона оборвался.');
+});
+
+async function initMicAudio() {
+  // Всегда после загрузки — звук выключен, захват на Pi не идёт.
+  stopMicListen();
+  micAvailable = false;
+  try {
+    const response = await fetch('/api/mic', { cache: 'no-store' });
+    if (response.ok) {
+      const payload = await response.json();
+      micAvailable = Boolean(payload?.available);
+      if (!micAvailable && payload?.error) {
+        // Тихо: ползунок просто останется disabled.
+      }
+    }
+  } catch {
+    micAvailable = false;
+  }
+  setCameraAudioEnabled(micAvailable);
+  applyCameraVolume();
+  const muteBtn = $('#cameraMuteBtn');
+  if (muteBtn) {
+    muteBtn.setAttribute('aria-pressed', 'true');
+    muteBtn.setAttribute('aria-label', 'Включить звук микрофона');
+    muteBtn.title = micAvailable ? 'Звук микрофона выключен' : 'Микрофон не найден';
+  }
+}
+
 async function initCamera() {
   showCameraPlaceholder();
+  await initMicAudio();
   try {
     const response = await fetch('/api/camera', { cache: 'no-store' });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -579,6 +656,8 @@ async function initCamera() {
 
 initCamera();
 
+window.addEventListener('pagehide', () => { stopMicListen(); });
+
 function toggleFullscreen() {
   if (document.fullscreenElement) document.exitFullscreen?.();
   else cameraStage.requestFullscreen?.().catch(() => showToast('Полный экран недоступен в этом браузере.'));
@@ -586,19 +665,30 @@ function toggleFullscreen() {
 $('#cameraFullscreenBtn')?.addEventListener('click', toggleFullscreen);
 
 $('#cameraMuteBtn')?.addEventListener('click', () => {
-  if (!streamConnected || streamType !== 'video') return;
-  const enablingSound = videoStream.muted;
-  setCameraMuted(!enablingSound);
-  if (enablingSound) applyCameraVolume();
+  if (!micAvailable) return;
+  const muted = $('#cameraMuteBtn')?.getAttribute('aria-pressed') === 'true';
+  if (muted) {
+    const slider = $('#cameraVolume');
+    if (slider && Number(slider.value) === 0) slider.value = '70';
+    applyCameraVolume();
+    setCameraMuted(false);
+  } else {
+    setCameraMuted(true);
+  }
 });
 
 $('#cameraVolume')?.addEventListener('input', event => {
   const value = Number(event.currentTarget.value);
   $('#cameraVolumeValue').textContent = `${value}%`;
-  if (!streamConnected || streamType !== 'video') return;
+  if (!micAvailable) return;
   applyCameraVolume();
-  if (value === 0) setCameraMuted(true);
-  else if (videoStream.muted) setCameraMuted(false);
+  const muteBtn = $('#cameraMuteBtn');
+  const muted = muteBtn?.getAttribute('aria-pressed') === 'true';
+  if (value === 0) {
+    setCameraMuted(true);
+  } else if (muted) {
+    // Ползунок сам по себе не включает эфир — только громкость, когда уже слушаем.
+  }
 });
 
 /* —— Голосовое сообщение родителю → динамики BabyBox —— */
