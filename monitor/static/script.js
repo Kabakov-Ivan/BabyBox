@@ -2321,7 +2321,6 @@ let developerSshHistoryIndex = -1;
 let developerSshHistoryDraft = '';
 let developerVncUrl = null;
 let developerDeviceIp = null;
-let coolerActiveHigh = true;
 
 function openLockScreen({ purpose = 'panel', title, subtitle, submitLabel, cancellable = false } = {}) {
   lockPurpose = purpose;
@@ -2569,31 +2568,18 @@ async function loadDeveloperSystem() {
     const vncBtn = $('#developerVncBtn');
     if (vncBtn && developerVncUrl) vncBtn.setAttribute('href', developerVncUrl);
     if (data.ssh) setDeveloperSshConnected(!!data.ssh.connected);
-    if (typeof data.cooler_on === 'boolean') applyCoolerState(data.cooler_on, data);
-    else if (typeof data.cooler === 'boolean') applyCoolerState(data.cooler, data);
+    if (typeof data.cooler_on === 'boolean') applyCoolerState(data.cooler_on);
+    else if (typeof data.cooler === 'boolean') applyCoolerState(data.cooler);
     if (typeof data.sensors_exceed === 'boolean') applySensorsExceedState(data.sensors_exceed);
   } catch (error) {
     $('#developerCpuTempNote').textContent = error.message || 'Ошибка чтения';
   }
 }
 
-function applyCoolerState(enabled, meta = {}) {
+function applyCoolerState(enabled) {
   const btn = $('#developerCoolerBtn');
   if (!btn) return;
   btn.setAttribute('aria-checked', String(!!enabled));
-  if (typeof meta.cooler_active_high === 'boolean') coolerActiveHigh = meta.cooler_active_high;
-  const status = $('#developerCoolerStatus');
-  if (!status) return;
-  const gpio = meta.cooler_gpio_bcm ?? 21;
-  const drive = enabled
-    ? (coolerActiveHigh ? 'HIGH' : 'LOW')
-    : (coolerActiveHigh ? 'LOW' : 'HIGH');
-  const pinInfo = meta.cooler_pinctrl ? ` · ${meta.cooler_pinctrl}` : '';
-  const mode = coolerActiveHigh ? '' : ' · инверт.';
-  const err = meta.cooler_error || meta.error;
-  status.textContent = err
-    ? `GPIO${gpio}: ошибка — ${err}`
-    : `GPIO${gpio}: ${drive}${enabled ? ' (он)' : ' (выкл)'}${mode}${pinInfo}`;
 }
 
 async function setCoolerEnabled(enabled) {
@@ -2611,12 +2597,9 @@ async function setCoolerEnabled(enabled) {
     const on = typeof data.enabled === 'boolean' ? data.enabled
       : typeof data.cooler_on === 'boolean' ? data.cooler_on
       : enabled;
-    applyCoolerState(on, data);
-    if (on && !data.cooler_error) {
-      showToast('GPIO включён. Если кулер молчит — проверь +5V и пин 12.');
-    }
+    applyCoolerState(on);
   } catch (error) {
-    applyCoolerState(!enabled, { error: error.message });
+    applyCoolerState(!enabled);
     showToast(error.message || 'Не удалось управлять кулером.');
   }
 }
@@ -2720,25 +2703,6 @@ $('#developerSensorsExceedBtn')?.addEventListener('click', event => {
   if (!developerEnabled) return;
   const enabled = $('#developerSensorsExceedBtn').getAttribute('aria-checked') !== 'true';
   void setSensorsExceedEnabled(enabled);
-});
-
-$('#developerCoolerInvertBtn')?.addEventListener('click', async event => {
-  event.stopPropagation();
-  if (!developerEnabled) return;
-  const enabled = $('#developerCoolerBtn')?.getAttribute('aria-checked') === 'true';
-  try {
-    const response = await fetch('/api/developer/cooler', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ enabled, active_high: !coolerActiveHigh }),
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok || !data.ok) throw new Error(data.error || 'Не удалось инвертировать');
-    applyCoolerState(typeof data.enabled === 'boolean' ? data.enabled : enabled, data);
-    showToast(coolerActiveHigh ? 'Обычный сигнал (ON = HIGH)' : 'Сигнал инвертирован (ON = LOW)');
-  } catch (error) {
-    showToast(error.message || 'Инверсия не применилась.');
-  }
 });
 
 $('#developerVncBtn')?.addEventListener('click', event => {

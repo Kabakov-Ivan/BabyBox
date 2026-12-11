@@ -20,7 +20,7 @@ NIGHTLIGHT_DIR = SAVE_ROOT / "nightlight"
 NOTIFICATIONS_DIR = SAVE_ROOT / "notifications"
 ALARM_CLOCK_DIR = SAVE_ROOT / "alarm_clock"
 DEVELOPER_DIR = SAVE_ROOT / "developer"
-COOLER_DIR = SAVE_ROOT / "cooler"
+COOLER_DIR = SAVE_ROOT / "cooling"
 SOUND_SAVE_DIR = SAVE_ROOT / "sounds"
 THEME_PALETTES = frozenset({"blue", "graphite"})
 MONITOR_ROOT = Path(__file__).resolve().parent.parent
@@ -178,17 +178,15 @@ def save_developer(enabled: bool) -> dict[str, Any]:
 
 
 def load_cooler() -> dict[str, Any] | None:
-    return _latest(COOLER_DIR / "cooler.jsonl")
+    return _latest(COOLER_DIR / "cooling.jsonl")
 
 
-def save_cooler(enabled: bool, *, active_high: bool | None = None) -> dict[str, Any]:
-    previous = load_cooler() or {}
+def save_cooler(enabled: bool) -> dict[str, Any]:
     row = {
         "ts": int(time.time()),
         "enabled": bool(enabled),
-        "active_high": bool(previous.get("active_high", True)) if active_high is None else bool(active_high),
     }
-    _replace_latest(COOLER_DIR, "cooler.jsonl", row)
+    _replace_latest(COOLER_DIR, "cooling.jsonl", row)
     return row
 
 

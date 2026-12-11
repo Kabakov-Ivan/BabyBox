@@ -40,11 +40,9 @@ try:
 except Exception:
     pass
 
-# Cooler fan (MOSFET on GPIO21) — restore last state if saved.
+# Cooler fan (MOSFET on GPIO21) — restore last state from Save_BabyBox/cooling.
 try:
     _cooler_row = settings_store.load_cooler() or {}
-    if "active_high" in _cooler_row:
-        cooler.set_active_high(bool(_cooler_row.get("active_high")))
     cooler.set(bool(_cooler_row.get("enabled")))
 except Exception:
     try:
@@ -562,19 +560,14 @@ def api_developer_cooler():
             row = settings_store.load_cooler() or {}
         except OSError:
             row = {}
-        return jsonify(ok=True, saved=bool(row), enabled=cooler.is_on(), saved_row=row, **cooler.status())
+        return jsonify(ok=True, saved=bool(row), enabled=cooler.is_on(), cooling=row, **cooler.status())
 
     data = request.get_json(silent=True) or {}
-    if "active_high" in data:
-        cooler.set_active_high(bool(data.get("active_high")))
-    enabled = bool(data.get("enabled")) if "enabled" in data else cooler.is_on()
+    enabled = bool(data.get("enabled"))
     if not cooler.set(enabled):
         return jsonify(ok=False, error=cooler.status().get("cooler_error") or "Не удалось переключить кулер", **cooler.status()), 500
     try:
-        row = settings_store.save_cooler(
-            enabled,
-            active_high=bool(data["active_high"]) if "active_high" in data else None,
-        )
+        row = settings_store.save_cooler(enabled)
     except OSError:
         return jsonify(
             ok=True,
@@ -583,7 +576,7 @@ def api_developer_cooler():
             error="Кулер переключён, но состояние не сохранено",
             **cooler.status(),
         )
-    return jsonify(ok=True, saved=True, enabled=row["enabled"], saved_row=row, **cooler.status())
+    return jsonify(ok=True, saved=True, enabled=row["enabled"], cooling=row, **cooler.status())
 
 
 @app.route("/api/developer/ssh", methods=["GET", "POST", "DELETE"])
