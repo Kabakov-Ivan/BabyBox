@@ -8,6 +8,7 @@ import time
 import urllib.request
 from pathlib import Path
 
+import alarm_mail
 from alarm_clock import alarm_clock
 from camera_stream import BOUNDARY, camera
 from dht_sensor import dht
@@ -593,7 +594,47 @@ def api_developer_sensors_exceed():
         return jsonify(ok=True, enabled=sensor_override.is_enabled(), **sensor_override.status())
     data = request.get_json(silent=True) or {}
     enabled = sensor_override.set_enabled(bool(data.get("enabled")))
-    return jsonify(ok=True, enabled=enabled, **sensor_override.status())
+    mailed = None
+    mail_error = None
+    if enabled:
+        try:
+            mailed = alarm_mail.send_exceed_test()
+        except Exception as exc:
+            app.logger.exception("Exceed-test alarm email failed")
+            mail_error = str(exc)
+    else:
+        alarm_mail.clear_sent()
+    return jsonify(
+        ok=True,
+        enabled=enabled,
+        mailed=mailed,
+        mail_error=mail_error,
+        **sensor_override.status(),
+    )
+
+
+@app.route("/api/alarm/email", methods=["POST"])
+def api_alarm_email():
+    data = request.get_json(silent=True) or {}
+    key = data.get("key")
+    kind = data.get("kind")
+    try:
+        value = float(data.get("value"))
+    except (TypeError, ValueError):
+        return jsonify(sent=False, error="Некорректное значение датчика"), 400
+    if key not in alarm_mail.SENSOR_LIMITS or kind not in {"low", "high"}:
+        return jsonify(sent=False, error="Неизвестный аларм"), 400
+    try:
+        result = alarm_mail.send_alarm(key, kind, value)
+    except ValueError as exc:
+        return jsonify(sent=False, error=str(exc)), 400
+    except OSError as exc:
+        app.logger.exception("Alarm email failed")
+        return jsonify(sent=False, error="Не удалось отправить письмо"), 502
+    except Exception:
+        app.logger.exception("Alarm email failed")
+        return jsonify(sent=False, error="Не удалось отправить письмо"), 502
+    return jsonify(ok=True, **result)
 
 
 @app.route("/api/developer/cooler", methods=["GET", "POST"])

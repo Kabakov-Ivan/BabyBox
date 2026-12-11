@@ -120,6 +120,24 @@ function showAlarmPopup(key, kind, value) {
   stack.append(popup);
 }
 
+async function sendAlarmEmail(key, kind, value) {
+  try {
+    const response = await fetch('/api/alarm/email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key, kind, value }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || (data.sent === false && !data.skipped)) {
+      const note = document.querySelector(`#alarmStack [data-alarm-key="${key}"] p`);
+      if (note) note.textContent = data.error || 'Не удалось отправить письмо.';
+    }
+  } catch {
+    const note = document.querySelector(`#alarmStack [data-alarm-key="${key}"] p`);
+    if (note) note.textContent = 'Не удалось отправить письмо.';
+  }
+}
+
 function evaluateSensorAlarms(readings = {}) {
   Object.keys(SENSOR_LIMITS).forEach(key => {
     if (!Object.prototype.hasOwnProperty.call(readings, key)) return;
@@ -143,6 +161,7 @@ function evaluateSensorAlarms(readings = {}) {
     if (!wasActive) alarmDismissed[key] = false;
     if (notificationsEnabled() && !alarmDismissed[key]) {
       showAlarmPopup(key, kind, value);
+      void sendAlarmEmail(key, kind, value);
     }
   });
 }
@@ -2712,7 +2731,9 @@ async function setSensorsExceedEnabled(enabled) {
     // Reset dismiss flags so popups appear again on next status poll.
     Object.keys(SENSOR_LIMITS).forEach(key => { alarmDismissed[key] = false; });
     if (enabled) {
-      showToast('Тест: датчики завышены. Смотри главную — красный фон и алармы.');
+      showToast(data.mail_error
+        ? `Датчики завышены, письмо не ушло: ${data.mail_error}`
+        : 'Тест: датчики завышены. Три письма ушли на почту из профиля.');
     } else {
       clearAlarmPopups();
       showToast('Тест выключен — снова реальные значения.');
