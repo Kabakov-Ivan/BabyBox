@@ -20,7 +20,7 @@ SMTP_PASSWORD = "YH&(IBGUgui"
 # Same bounds as the web panel (script.js SENSOR_LIMITS).
 SENSOR_LIMITS = {
     "temp_c": {"min": 20, "max": 28, "label": "Температура", "unit": "°C"},
-    "humidity_pct": {"min": 25, "max": 60, "label": "Влажность", "unit": "%"},
+    "humidity_pct": {"min": 20, "max": 60, "label": "Влажность", "unit": "%"},
     "co2_ppm": {"min": None, "max": 1000, "label": "Уровень CO₂", "unit": "ppm"},
 }
 

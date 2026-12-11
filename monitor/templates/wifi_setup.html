@@ -210,6 +210,37 @@
       overflow-wrap: anywhere;
     }
 
+    #message.wifi-ready {
+      padding: 16px;
+      border: 1px solid #254337;
+      border-radius: 16px;
+      background: linear-gradient(160deg, #143028 0%, #1a1e23 70%);
+      text-align: center;
+    }
+
+    #message.wifi-ready p {
+      margin: 0 0 12px;
+      color: #c2c8d0;
+      font-size: 14px;
+      font-weight: 650;
+    }
+
+    #message.wifi-ready a {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 54px;
+      border-radius: 12px;
+      background: #2bd89a;
+      color: #10251f;
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -.4px;
+      text-decoration: none;
+    }
+
+    #message.wifi-ready a:hover { background: #45e0a8; }
+
     @media (max-width: 640px) {
       body {
         align-items: stretch;
@@ -284,7 +315,7 @@
       <button type="submit" id="connectBtn">Подключить BabyBox</button>
     </form>
 
-    <p id="message" role="status"></p>
+    <div id="message" role="status"></div>
   </main>
 
   <script>
@@ -308,11 +339,13 @@
 
       const ssid = ssidInput.value.trim();
       if (!ssid) {
+        message.classList.remove('wifi-ready');
         message.textContent = 'Введите имя Wi-Fi сети.';
         return;
       }
 
       connectBtn.disabled = true;
+      message.classList.remove('wifi-ready');
       message.textContent = 'Сохраняем настройки и подключаемся…';
 
       try {
@@ -328,9 +361,11 @@
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Не удалось подключиться');
 
-        message.textContent = data.message || 'Настройки приняты. Подключитесь к домашней Wi-Fi.';
+        message.classList.add('wifi-ready');
+        message.innerHTML = '<p>Теперь можно открыть панель</p><a href="https://baby-box.pro" target="_blank" rel="noopener">baby-box.pro</a>';
         connectBtn.disabled = true;
       } catch (error) {
+        message.classList.remove('wifi-ready');
         message.textContent = 'Ошибка: ' + error.message;
         connectBtn.disabled = false;
       }

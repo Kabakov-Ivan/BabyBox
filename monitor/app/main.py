@@ -1150,13 +1150,7 @@ def wifi_connect():
         daemon=True,
     ).start()
 
-    return jsonify(
-        message=(
-            "Принято. BabyBox подключается к домашней сети. "
-            "Точка настройки пропадёт — зайдите в ту же Wi-Fi "
-            "и откройте сайт по IP малины :5000."
-        )
-    )
+    return jsonify(message="Теперь можно открыть панель: https://baby-box.pro")
 
 
 if __name__ == "__main__":

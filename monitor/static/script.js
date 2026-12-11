@@ -38,7 +38,7 @@ const emptyReadings = {
 // Границы аларма относительно нормальной комнаты (~25.8°C / 34% / 450 ppm).
 const SENSOR_LIMITS = {
   temp_c: { min: 20, max: 28, label: 'Температура', unit: '°C' },
-  humidity_pct: { min: 25, max: 60, label: 'Влажность', unit: '%' },
+  humidity_pct: { min: 20, max: 60, label: 'Влажность', unit: '%' },
   co2_ppm: { min: null, max: 1000, label: 'Уровень CO₂', unit: 'ppm' }
 };
 
@@ -288,8 +288,8 @@ function clearEvents() {
   const settingsList = $('#settingsEventList');
   if (settingsList) {
     settingsList.replaceChildren();
-    const empty = document.createElement('div');
-    empty.className = 'empty-events';
+  const empty = document.createElement('div');
+  empty.className = 'empty-events';
     empty.textContent = 'Событий пока нет';
     settingsList.append(empty);
   }
@@ -691,7 +691,7 @@ function showCameraPlaceholder() {
   streamConnected = false;
   mjpegStream.hidden = true;
   if (videoStream) {
-    videoStream.hidden = true;
+  videoStream.hidden = true;
     videoStream.pause();
     videoStream.removeAttribute('src');
     videoStream.load();
@@ -711,7 +711,7 @@ function startLocalStream() {
     videoStream.removeAttribute('src');
     videoStream.load();
   }
-  mjpegStream.hidden = false;
+    mjpegStream.hidden = false;
   mjpegStream.src = `${LOCAL_STREAM_URL}?t=${Date.now()}`;
 }
 
@@ -2227,7 +2227,7 @@ async function loadNotifications() {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Не удалось прочитать уведомления');
     if (typeof data.enabled === 'boolean') applyNotificationsState(data.enabled);
-  } catch {
+      } catch {
     // Локальный кэш уже применён.
   }
 }
@@ -2254,8 +2254,8 @@ $('#alarmSaveBtn')?.addEventListener('click', async () => {
   const value = (input?.value || '').trim();
   if (!/^\d{2}:\d{2}$/.test(value)) {
     showToast('Укажите время будильника.');
-    return;
-  }
+        return;
+      }
   const [hour, minute] = value.split(':').map(Number);
   try {
     await postAlarmAction({ action: 'set', hour, minute, enabled: true });
