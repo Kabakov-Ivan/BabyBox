@@ -5,6 +5,7 @@ import json
 import shutil
 import threading
 import time
+import urllib.request
 from pathlib import Path
 
 from alarm_clock import alarm_clock
@@ -537,6 +538,51 @@ def api_developer_system():
     if not _developer_enabled():
         return jsonify(error="Режим разработчика выключен"), 403
     return jsonify(ok=True, **_system_stats())
+
+
+def _measure_download_mbps(byte_count: int = 1_500_000) -> dict:
+    """One-shot download sample. Not stored — the browser keeps the number until reload."""
+    urls = (
+        f"https://speed.cloudflare.com/__down?bytes={byte_count}",
+        "https://proof.ovh.net/files/1Mb.dat",
+    )
+    last_error = "Нет ответа от тестовых серверов"
+    for url in urls:
+        try:
+            request_obj = urllib.request.Request(url, headers={"User-Agent": "BabyBox"})
+            started = time.perf_counter()
+            total = 0
+            with urllib.request.urlopen(request_obj, timeout=20) as response:
+                while total < byte_count:
+                    chunk = response.read(64 * 1024)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+            elapsed = max(time.perf_counter() - started, 0.001)
+            if total < 50_000:
+                last_error = "Слишком короткий ответ"
+                continue
+            mbps = (total * 8) / elapsed / 1_000_000
+            return {
+                "ok": True,
+                "mbps": round(mbps, 1),
+                "bytes": total,
+                "seconds": round(elapsed, 2),
+            }
+        except Exception as exc:
+            last_error = str(exc)
+            continue
+    return {"ok": False, "error": last_error}
+
+
+@app.route("/api/developer/speed", methods=["POST"])
+def api_developer_speed():
+    if not _developer_enabled():
+        return jsonify(ok=False, error="Режим разработчика выключен"), 403
+    result = _measure_download_mbps()
+    if not result.get("ok"):
+        return jsonify(result), 502
+    return jsonify(result)
 
 
 @app.route("/api/developer/sensors-exceed", methods=["GET", "POST"])

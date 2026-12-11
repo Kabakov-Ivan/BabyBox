@@ -1747,6 +1747,13 @@ body.media-viewer-open {
   justify-content: space-between;
   gap: 16px;
 }
+.developer-stat-speed .developer-speed-value {
+  margin-top: 0;
+  font-size: 28px;
+}
+.developer-stat-speed .text-button {
+  padding: 0;
+}
 .developer-stat small {
   display: block;
   color: var(--muted);

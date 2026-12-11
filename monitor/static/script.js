@@ -2660,6 +2660,31 @@ $('#developerShutdownBtn')?.addEventListener('click', () => {
   });
 });
 
+$('#developerSpeedBtn')?.addEventListener('click', async () => {
+  if (!developerEnabled) return;
+  const button = $('#developerSpeedBtn');
+  const note = $('#developerSpeedNote');
+  const value = $('#developerSpeedValue');
+  if (!button || button.disabled) return;
+  button.disabled = true;
+  button.textContent = 'Замер…';
+  if (note) note.textContent = 'Скачиваем тестовый файл…';
+  try {
+    const response = await fetch('/api/developer/speed', { method: 'POST' });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.ok || !Number.isFinite(data.mbps)) {
+      throw new Error(data.error || 'Не удалось замерить скорость');
+    }
+    if (value) value.textContent = data.mbps.toFixed(1);
+    if (note) note.textContent = `Загрузка · ${data.seconds} с`;
+  } catch (error) {
+    if (note) note.textContent = error.message || 'Ошибка замера';
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Замерить';
+  }
+});
+
 $('#developerCoolerBtn')?.addEventListener('click', event => {
   event.stopPropagation();
   if (!developerEnabled) return;
