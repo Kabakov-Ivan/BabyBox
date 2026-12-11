@@ -1,6 +1,6 @@
-"""Power button on BCM GPIO3 (phys pin 5) ↔ GND (phys pin 20).
+"""Power button on BCM GPIO12 (phys pin 32) ↔ GND.
 
-Uses `pinctrl` (GPIO3 often cannot be claimed via gpiozero/lgpio).
+Uses `pinctrl` (GPIO12 cannot be claimed the same way via gpiozero/lgpio on some setups).
 Poll slowly — a tight pinctrl loop freezes the whole Pi.
 """
 
@@ -19,7 +19,7 @@ logging.basicConfig(
 )
 log = logging.getLogger("power_button")
 
-BCM_PIN = int(os.environ.get("POWER_BTN_BCM", "3"))
+BCM_PIN = int(os.environ.get("POWER_BTN_BCM", "12"))
 HOLD_SEC = float(os.environ.get("POWER_BTN_HOLD_SEC", "0.8"))
 # Do not go below ~0.2s — each read spawns a process.
 POLL_SEC = float(os.environ.get("POWER_BTN_POLL_SEC", "0.25"))

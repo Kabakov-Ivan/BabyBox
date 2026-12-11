@@ -1,5 +1,5 @@
 [Unit]
-Description=BabyBox power button (GPIO3)
+Description=BabyBox power button (GPIO12)
 After=multi-user.target
 
 [Service]
@@ -7,7 +7,7 @@ Type=simple
 User=root
 WorkingDirectory=/home/admin/BabyBox/monitor/app
 Environment=PYTHONUNBUFFERED=1
-Environment=POWER_BTN_BCM=3
+Environment=POWER_BTN_BCM=12
 Environment=POWER_BTN_HOLD_SEC=0.8
 Environment=POWER_BTN_POLL_SEC=0.25
 ExecStart=/usr/bin/python3 /home/admin/BabyBox/monitor/app/power_button.py
