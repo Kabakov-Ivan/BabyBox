@@ -62,6 +62,10 @@ def _percent_from_voltage(volts: float) -> int:
     return 0
 
 
+# One quiet reading every half minute. The shown percent never climbs back up.
+READ_EVERY_SEC = 30.0
+
+
 class BatteryMonitor:
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -71,7 +75,6 @@ class BatteryMonitor:
         self._volts: Optional[float] = None
         self._adc: Optional[float] = None
         self._pct: Optional[int] = None
-        self._smooth: Optional[float] = None
 
     def start(self) -> None:
         if self._thread and self._thread.is_alive():
@@ -82,32 +85,52 @@ class BatteryMonitor:
     def status(self) -> dict:
         with self._lock:
             return {
-                "battery_available": self._available and self._pct is not None,
+                "battery_available": self._pct is not None,
                 "battery_pct": self._pct,
                 "battery_v": None if self._volts is None else round(self._volts, 2),
                 "battery_adc_v": None if self._adc is None else round(self._adc, 3),
-                "battery_error": self._error,
+                "battery_error": None if self._pct is not None else self._error,
             }
 
     def _loop(self) -> None:
         while True:
             try:
-                adc = self._read_volts()
+                adc = self._read_median()
                 scale = (R_HIGH + R_LOW) / R_LOW if R_LOW else 1.5
                 volts = adc * scale
+                measured = _percent_from_voltage(volts)
                 with self._lock:
-                    self._smooth = volts if self._smooth is None else (self._smooth * 0.65 + volts * 0.35)
-                    self._volts = self._smooth
+                    # Keep the last number. Noise and a higher blip do not raise it.
+                    if self._pct is None or measured < self._pct:
+                        self._pct = measured
+                    self._volts = volts
                     self._adc = adc
-                    self._pct = _percent_from_voltage(self._smooth)
                     self._available = True
                     self._error = None
             except Exception as exc:
                 with self._lock:
-                    self._available = False
                     self._error = str(exc)[:180]
+                    # A failed read must not hide a percent we already have.
+                    if self._pct is None:
+                        self._available = False
                 log.debug("battery read failed: %s", exc)
-            time.sleep(2.0)
+            time.sleep(READ_EVERY_SEC)
+
+    def _read_median(self) -> float:
+        samples = []
+        last_error: Optional[Exception] = None
+        for _ in range(5):
+            try:
+                value = self._read_volts()
+                if 0.05 <= value <= 4.0:
+                    samples.append(value)
+            except Exception as exc:
+                last_error = exc
+            time.sleep(0.04)
+        if not samples:
+            raise last_error or OSError("Нет устойчивого показания ADS1115")
+        samples.sort()
+        return samples[len(samples) // 2]
 
     def _read_volts(self) -> float:
         path = f"/dev/i2c-{I2C_BUS}"

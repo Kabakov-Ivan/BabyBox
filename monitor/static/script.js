@@ -1566,14 +1566,18 @@ function setDeviceConnection(online) {
   if ($('#deviceState')) $('#deviceState').textContent = 'Онлайн';
 }
 
+let batteryShownPct = null;
+
 function applyBattery(payload) {
   const widget = $('#batteryWidget');
   if (!widget) return;
   const pct = Number(payload?.battery_pct);
   const online = Boolean(payload?.battery_available) && Number.isFinite(pct);
-  widget.hidden = !online;
   if (!online) return;
   const level = Math.max(0, Math.min(100, Math.round(pct)));
+  if (batteryShownPct != null && level > batteryShownPct) return;
+  batteryShownPct = level;
+  widget.hidden = false;
   widget.style.setProperty('--level', `${level}%`);
   widget.classList.toggle('is-low', level <= 20);
   const label = `${level}%`;
