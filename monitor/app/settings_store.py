@@ -17,6 +17,7 @@ SAVE_ROOT = Path(os.environ.get("BABYBOX_SAVE_ROOT", "/home/admin/Save_BabyBox")
 PROFILE_DIR = SAVE_ROOT / "profile"
 THEME_DIR = SAVE_ROOT / "theme"
 NIGHTLIGHT_DIR = SAVE_ROOT / "nightlight"
+STATS_DIR = SAVE_ROOT / "stats"
 NOTIFICATIONS_DIR = SAVE_ROOT / "notifications"
 ALARM_CLOCK_DIR = SAVE_ROOT / "alarm_clock"
 DEVELOPER_DIR = SAVE_ROOT / "developer"
@@ -102,6 +103,19 @@ def save_autonight(enabled: bool) -> dict[str, Any]:
         "enabled": bool(enabled),
     }
     _replace_latest(NIGHTLIGHT_DIR, "nightlight.jsonl", row)
+    return row
+
+
+def load_sensor_stats() -> dict[str, Any] | None:
+    return _latest(STATS_DIR / "stats.jsonl")
+
+
+def save_sensor_stats(enabled: bool) -> dict[str, Any]:
+    row = {
+        "ts": int(time.time()),
+        "enabled": bool(enabled),
+    }
+    _replace_latest(STATS_DIR, "stats.jsonl", row)
     return row
 
 

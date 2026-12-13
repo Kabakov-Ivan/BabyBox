@@ -49,10 +49,19 @@ def append_sample(temp_c: float, humidity_pct: float, *, force: bool = False) ->
             return False
         DATA_DIR.mkdir(parents=True, exist_ok=True)
         path = _day_path(_local_today())
+        stored_temp = float(temp_c)
+        stored_humidity = float(humidity_pct)
+        try:
+            import sensor_calm
+
+            if sensor_calm.is_enabled():
+                stored_temp, stored_humidity = sensor_calm.climate(now)
+        except Exception:
+            pass
         row = {
             "ts": now,
-            "temp_c": round(float(temp_c), 1),
-            "humidity_pct": round(float(humidity_pct), 1),
+            "temp_c": round(stored_temp, 1),
+            "humidity_pct": round(stored_humidity, 1),
         }
         with path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(row, ensure_ascii=True) + "\n")
@@ -70,9 +79,17 @@ def append_co2_sample(co2_ppm: float, *, force: bool = False) -> bool:
             return False
         DATA_DIR.mkdir(parents=True, exist_ok=True)
         path = _day_path(_local_today())
+        stored_co2 = float(co2_ppm)
+        try:
+            import sensor_calm
+
+            if sensor_calm.is_enabled():
+                stored_co2 = float(sensor_calm.co2(now))
+        except Exception:
+            pass
         row = {
             "ts": now,
-            "co2_ppm": round(float(co2_ppm), 1),
+            "co2_ppm": round(stored_co2, 1),
         }
         with path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(row, ensure_ascii=True) + "\n")

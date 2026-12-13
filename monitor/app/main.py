@@ -17,6 +17,7 @@ from media_store import media_store
 from mq135_sensor import mq135
 from cooler import cooler
 from nightlight import nightlight
+import sensor_calm
 import sensor_override
 import settings_store
 import ssh_console
@@ -617,6 +618,15 @@ def api_developer_sensors_exceed():
     )
 
 
+@app.route("/api/sensors/calm", methods=["GET", "POST"])
+def api_sensors_calm():
+    if request.method == "GET":
+        return jsonify(ok=True, enabled=sensor_calm.is_enabled())
+    data = request.get_json(silent=True) or {}
+    enabled = sensor_calm.set_enabled(bool(data.get("enabled")))
+    return jsonify(ok=True, enabled=enabled, saved=True)
+
+
 @app.route("/api/alarm/email", methods=["POST"])
 def api_alarm_email():
     data = request.get_json(silent=True) or {}
@@ -897,6 +907,7 @@ def api_status():
         payload["lullaby"] = False
     # Developer test: force readings past alarm limits.
     payload = sensor_override.apply(payload)
+    payload = sensor_calm.apply(payload)
     return jsonify(payload)
 
 

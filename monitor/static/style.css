@@ -410,10 +410,14 @@ h1, h2, h3, p { margin-top: 0; }
 .section-symbol { width: 24px; color: var(--accent); text-align: center; font-size: 18px; }
 .panel-actions { display: flex; align-items: center; gap: 8px; }
 .panel-actions .icon-button { width: 34px; height: 34px; border-radius: 10px; font-size: 17px; }
+.sensor-heading-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
 .sensor-exceed-btn {
   width: 34px;
   height: 34px;
-  margin-left: auto;
   border-radius: 10px;
   background: var(--panel-soft);
   color: var(--muted);

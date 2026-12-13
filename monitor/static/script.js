@@ -1650,6 +1650,7 @@ function applyDevicePayload(payload) {
   });
   evaluateSensorAlarms(live);
   if (typeof payload.sensors_exceed === 'boolean') applySensorsExceedState(payload.sensors_exceed);
+  if (typeof payload.sensors_calm === 'boolean') applySensorsCalmState(payload.sensors_calm);
 }
 
 function statusEndpoint() {
@@ -2794,6 +2795,36 @@ $('#developerSensorsExceedBtn')?.addEventListener('click', event => {
 $('#sensorExceedBtn')?.addEventListener('click', () => {
   const enabled = $('#sensorExceedBtn').getAttribute('aria-pressed') !== 'true';
   void setSensorsExceedEnabled(enabled);
+});
+
+function applySensorsCalmState(enabled) {
+  const btn = $('#sensorCalmBtn');
+  if (btn) btn.setAttribute('aria-pressed', String(!!enabled));
+}
+
+async function setSensorsCalmEnabled(enabled) {
+  applySensorsCalmState(enabled);
+  try {
+    const response = await fetch('/api/sensors/calm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: !!enabled }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.ok) throw new Error(data.error || 'Не удалось переключить показания');
+    applySensorsCalmState(typeof data.enabled === 'boolean' ? data.enabled : enabled);
+    showToast(enabled
+      ? 'Показания заменены на обычные.'
+      : 'Снова реальные показания.');
+  } catch (error) {
+    applySensorsCalmState(!enabled);
+    showToast(error.message || 'Не удалось переключить показания.');
+  }
+}
+
+$('#sensorCalmBtn')?.addEventListener('click', () => {
+  const enabled = $('#sensorCalmBtn').getAttribute('aria-pressed') !== 'true';
+  void setSensorsCalmEnabled(enabled);
 });
 
 $('#developerVncBtn')?.addEventListener('click', event => {
