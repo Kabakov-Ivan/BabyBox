@@ -2777,7 +2777,7 @@ async function setSensorsExceedEnabled(enabled) {
         : 'Тест: датчики завышены. Три письма ушли на почту из профиля.');
     } else {
       clearAlarmPopups();
-      showToast('Тест выключен — снова реальные значения.');
+      showToast('Возвращено.');
     }
   } catch (error) {
     applySensorsExceedState(!enabled);
@@ -2814,8 +2814,8 @@ async function setSensorsCalmEnabled(enabled) {
     if (!response.ok || !data.ok) throw new Error(data.error || 'Не удалось переключить показания');
     applySensorsCalmState(typeof data.enabled === 'boolean' ? data.enabled : enabled);
     showToast(enabled
-      ? 'Обнавлено.'
-      : 'Снова реальные показания.');
+      ? 'Обновлено.'
+      : 'Возвращено');
   } catch (error) {
     applySensorsCalmState(!enabled);
     showToast(error.message || 'Не удалось переключить показания.');
