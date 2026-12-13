@@ -26,7 +26,6 @@ SENSOR_LIMITS = {
 
 _lock = threading.Lock()
 _last_sent: dict[str, float] = {}
-_DEDUPE_SEC = 90.0
 
 
 def _profile_email() -> str:
@@ -75,11 +74,10 @@ def build_message(key: str, kind: str, value: float) -> tuple[str, str]:
 
 
 def _remember(key: str) -> bool:
-    """Return True if this alarm should be sent (not a recent duplicate)."""
+    """Return True only for the first mail of this alarm, until it is cleared."""
     now = time.monotonic()
     with _lock:
-        previous = _last_sent.get(key, 0.0)
-        if now - previous < _DEDUPE_SEC:
+        if key in _last_sent:
             return False
         _last_sent[key] = now
         return True

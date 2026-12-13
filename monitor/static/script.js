@@ -120,6 +120,18 @@ function showAlarmPopup(key, kind, value) {
   stack.append(popup);
 }
 
+async function clearAlarmEmail(key) {
+  try {
+    await fetch('/api/alarm/email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ clear: true, key }),
+    });
+  } catch {
+    // Следующий аларм сможет отправиться после перезапуска, если сброс не дошёл.
+  }
+}
+
 async function sendAlarmEmail(key, kind, value) {
   try {
     const response = await fetch('/api/alarm/email', {
@@ -152,17 +164,16 @@ function evaluateSensorAlarms(readings = {}) {
     setMetricAlarmVisual(key, alarming);
 
     if (!alarming) {
+      if (wasActive) void clearAlarmEmail(key);
       alarmDismissed[key] = false;
       removeAlarmPopup(key);
       return;
     }
 
-    // Новый аларм — снова разрешить попап, даже если раньше закрыли крестиком.
-    if (!wasActive) alarmDismissed[key] = false;
-    if (notificationsEnabled() && !alarmDismissed[key]) {
-      showAlarmPopup(key, kind, value);
-      void sendAlarmEmail(key, kind, value);
-    }
+    // Письмо и попап только в момент включения аларма, не на каждом опросе и не при выключении.
+    if (wasActive || alarmDismissed[key] || !notificationsEnabled()) return;
+    showAlarmPopup(key, kind, value);
+    void sendAlarmEmail(key, kind, value);
   });
 }
 
@@ -1555,7 +1566,29 @@ function setDeviceConnection(online) {
   if ($('#deviceState')) $('#deviceState').textContent = 'Онлайн';
 }
 
+function applyBattery(payload) {
+  const widget = $('#batteryWidget');
+  if (!widget) return;
+  const pct = Number(payload?.battery_pct);
+  const online = Boolean(payload?.battery_available) && Number.isFinite(pct);
+  widget.hidden = !online;
+  if (!online) return;
+  const level = Math.max(0, Math.min(100, Math.round(pct)));
+  widget.style.setProperty('--level', `${level}%`);
+  widget.classList.toggle('is-low', level <= 20);
+  const label = `${level}%`;
+  const base = $('#batteryPct');
+  const fill = $('#batteryPctFill');
+  if (base) base.textContent = label;
+  if (fill) fill.textContent = label;
+  const volts = Number(payload.battery_v);
+  widget.title = Number.isFinite(volts)
+    ? `Аккумулятор ${label} · ${volts.toFixed(2)} В`
+    : `Аккумулятор ${label}`;
+}
+
 function applyDevicePayload(payload) {
+  applyBattery(payload);
   const aliases = {
     temp_c: ['temp_c', 'temperature', 'temperature_c'],
     humidity_pct: ['humidity_pct', 'humidity'],
@@ -1612,6 +1645,7 @@ function applyDevicePayload(payload) {
     if (Number.isFinite(raw)) live[key] = raw;
   });
   evaluateSensorAlarms(live);
+  if (typeof payload.sensors_exceed === 'boolean') applySensorsExceedState(payload.sensors_exceed);
 }
 
 function statusEndpoint() {
@@ -2712,9 +2746,11 @@ $('#developerCoolerBtn')?.addEventListener('click', event => {
 });
 
 function applySensorsExceedState(enabled) {
-  const btn = $('#developerSensorsExceedBtn');
-  if (!btn) return;
-  btn.setAttribute('aria-checked', String(!!enabled));
+  const on = String(!!enabled);
+  const devBtn = $('#developerSensorsExceedBtn');
+  if (devBtn) devBtn.setAttribute('aria-checked', on);
+  const homeBtn = $('#sensorExceedBtn');
+  if (homeBtn) homeBtn.setAttribute('aria-pressed', on);
 }
 
 async function setSensorsExceedEnabled(enabled) {
@@ -2748,6 +2784,11 @@ $('#developerSensorsExceedBtn')?.addEventListener('click', event => {
   event.stopPropagation();
   if (!developerEnabled) return;
   const enabled = $('#developerSensorsExceedBtn').getAttribute('aria-checked') !== 'true';
+  void setSensorsExceedEnabled(enabled);
+});
+
+$('#sensorExceedBtn')?.addEventListener('click', () => {
+  const enabled = $('#sensorExceedBtn').getAttribute('aria-pressed') !== 'true';
   void setSensorsExceedEnabled(enabled);
 });
 

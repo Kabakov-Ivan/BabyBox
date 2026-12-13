@@ -19,6 +19,14 @@
       <img class="brand-logo brand-logo-light" src="../img/logo_black.svg" alt="BabyBox" width="160" height="31">
     </a>
     <div class="topbar-right">
+      <div class="battery" id="batteryWidget" hidden title="Аккумулятор" style="--level: 0%">
+        <div class="battery-body">
+          <div class="battery-fill"></div>
+          <span class="battery-pct battery-pct-base" id="batteryPct">—</span>
+          <span class="battery-pct battery-pct-fill" id="batteryPctFill" aria-hidden="true">—</span>
+        </div>
+        <span class="battery-cap" aria-hidden="true"></span>
+      </div>
       <div class="datetime"><strong id="clock">--:--</strong><span id="date">Загрузка даты</span></div>
       <button class="icon-button theme-button" id="themeBtn" type="button" aria-label="Переключить тему" title="Переключить тему">
         <svg class="theme-icon-dark" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5 8.5 8.5 0 1 0 20.5 14.5Z"/></svg>
@@ -127,6 +135,9 @@
               <span class="section-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19a9 9 0 1 1 14 0"/><path d="m12 13 4-5"/><circle cx="12" cy="13" r="1.5"/></svg></span>
               <div><h2 id="sensorsTitle">Датчики</h2><p>Климат в комнате</p></div>
             </div>
+            <button class="icon-button sensor-exceed-btn" id="sensorExceedBtn" type="button" aria-pressed="false" aria-label="Тест датчиков" title="Тест датчиков">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.3"/><path d="M21 3v6h-6"/></svg>
+            </button>
           </div>
           <div class="sensor-grid">
             <article class="sensor-card" data-card="temp_c">
@@ -637,6 +648,6 @@
   <section class="lock-screen" id="lockScreen" role="dialog" aria-modal="true" aria-labelledby="lockTitle" hidden>
     <div class="lock-card panel"><span class="lock-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg></span><h1 id="lockTitle">Панель заблокирована</h1><p id="lockSubtitle">Введите PIN-код, чтобы продолжить.</p><form id="unlockForm"><label class="visually-hidden" for="unlockPin">PIN-код</label><input id="unlockPin" type="password" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{4,8}" maxlength="8" required><div class="pin-pad" aria-label="Цифровая клавиатура"><button type="button" data-pin-digit="1">1</button><button type="button" data-pin-digit="2">2</button><button type="button" data-pin-digit="3">3</button><button type="button" data-pin-digit="4">4</button><button type="button" data-pin-digit="5">5</button><button type="button" data-pin-digit="6">6</button><button type="button" data-pin-digit="7">7</button><button type="button" data-pin-digit="8">8</button><button type="button" data-pin-digit="9">9</button><button type="button" data-pin-action="clear">Очистить</button><button type="button" data-pin-digit="0">0</button><button type="button" data-pin-action="backspace" aria-label="Удалить последнюю цифру">⌫</button></div><button class="button button-primary" id="unlockSubmitBtn" type="submit">Разблокировать</button><button class="button button-secondary" id="unlockCancelBtn" type="button" hidden>Отмена</button></form><small id="unlockStatus" role="status"></small></div>
   </section>
-  <script src="../static/script.js?v=voice-4"></script>
+  <script src="../static/script.js?v=sensor-test-1"></script>
 </body>
 </html>

@@ -108,6 +108,61 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 body[data-theme="light"] .brand-logo-dark { display: none; }
 body[data-theme="light"] .brand-logo-light { display: block; }
 .topbar-right { display: flex; align-items: center; gap: 16px; }
+.battery {
+  --level: 0%;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 22px;
+  color: var(--text);
+}
+.battery[hidden] { display: none !important; }
+.battery-body {
+  position: relative;
+  width: 52px;
+  height: 22px;
+  border: 1.5px solid currentColor;
+  border-radius: 5px;
+  overflow: hidden;
+  background: transparent;
+}
+.battery-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--level);
+  background: currentColor;
+  border-radius: 3px;
+}
+.battery-cap {
+  width: 2px;
+  height: 8px;
+  border-radius: 0 2px 2px 0;
+  background: currentColor;
+}
+.battery-pct {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  pointer-events: none;
+}
+.battery-pct-base { color: #f4f4f5; }
+.battery-pct-fill {
+  color: #14171b;
+  clip-path: inset(0 calc(100% - var(--level)) 0 0);
+}
+.battery.is-low .battery-fill { background: #ff453a; }
+.battery.is-low .battery-pct-fill { color: #fff; }
+body[data-theme="light"] .battery-pct-base { color: #14171b; }
+body[data-theme="light"] .battery-pct-fill { color: #f4f4f5; }
+body[data-theme="light"] .battery.is-low .battery-pct-fill { color: #fff; }
 .demo-label {
   display: inline-flex;
   align-items: center;
@@ -355,6 +410,27 @@ h1, h2, h3, p { margin-top: 0; }
 .section-symbol { width: 24px; color: var(--accent); text-align: center; font-size: 18px; }
 .panel-actions { display: flex; align-items: center; gap: 8px; }
 .panel-actions .icon-button { width: 34px; height: 34px; border-radius: 10px; font-size: 17px; }
+.sensor-exceed-btn {
+  width: 34px;
+  height: 34px;
+  margin-left: auto;
+  border-radius: 10px;
+  background: var(--panel-soft);
+  color: var(--muted);
+}
+.sensor-exceed-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sensor-exceed-btn[aria-pressed="true"] {
+  background: var(--panel-hover);
+  color: var(--text);
+}
 
 .camera-panel {
   grid-column: 1;

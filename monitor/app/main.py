@@ -21,6 +21,7 @@ import sensor_override
 import settings_store
 import ssh_console
 from sensor_history import day_report
+from battery import battery
 from mic_stream import mic_stream
 from voice_note import voice_note
 
@@ -54,6 +55,11 @@ except Exception:
 
 try:
     alarm_clock.start_loop()
+except Exception:
+    pass
+
+try:
+    battery.start()
 except Exception:
     pass
 
@@ -588,8 +594,6 @@ def api_developer_speed():
 
 @app.route("/api/developer/sensors-exceed", methods=["GET", "POST"])
 def api_developer_sensors_exceed():
-    if not _developer_enabled():
-        return jsonify(ok=False, error="Режим разработчика выключен"), 403
     if request.method == "GET":
         return jsonify(ok=True, enabled=sensor_override.is_enabled(), **sensor_override.status())
     data = request.get_json(silent=True) or {}
@@ -616,6 +620,10 @@ def api_developer_sensors_exceed():
 @app.route("/api/alarm/email", methods=["POST"])
 def api_alarm_email():
     data = request.get_json(silent=True) or {}
+    if data.get("clear"):
+        key = data.get("key")
+        alarm_mail.clear_sent(key if isinstance(key, str) and key else None)
+        return jsonify(ok=True, cleared=True)
     key = data.get("key")
     kind = data.get("kind")
     try:
@@ -883,6 +891,7 @@ def api_status():
     payload.update(lullaby.status())
     payload.update(alarm_clock.status())
     payload.update(voice_note.status())
+    payload.update(battery.status())
     # While alarm/voice owns speakers, don't show lullaby as "playing".
     if payload.get("alarm_ringing") or payload.get("voice_playing"):
         payload["lullaby"] = False
