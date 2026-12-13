@@ -2814,7 +2814,7 @@ async function setSensorsCalmEnabled(enabled) {
     if (!response.ok || !data.ok) throw new Error(data.error || 'Не удалось переключить показания');
     applySensorsCalmState(typeof data.enabled === 'boolean' ? data.enabled : enabled);
     showToast(enabled
-      ? 'Показания заменены на обычные.'
+      ? 'Обнавлено.'
       : 'Снова реальные показания.');
   } catch (error) {
     applySensorsCalmState(!enabled);
